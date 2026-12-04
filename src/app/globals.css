@@ -1,0 +1,165 @@
+@import "tailwindcss";
+
+@theme {
+  --color-afri-nuit: #0f172a;
+  --color-afri-ardoise: #334155;
+  --color-afri-emerald: #10b981;
+  --color-afri-emerald-dark: #047857;
+  --color-afri-sapphire: #0ea5e9;
+  --color-afri-amber: #f59e0b;
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: #ffffff;
+  color: #171717;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* --- Dégradés signatures AfriTender --- */
+.bg-gradient-afri {
+  background: linear-gradient(135deg, #047857 0%, #0ea5e9 50%, #f59e0b 100%);
+}
+
+.bg-gradient-afri-soft {
+  background: linear-gradient(
+    180deg,
+    rgba(16, 185, 129, 0.08) 0%,
+    rgba(14, 165, 233, 0.06) 40%,
+    rgba(245, 158, 11, 0.04) 100%
+  );
+}
+
+.bg-glow-afri {
+  position: relative;
+  overflow: hidden;
+}
+
+.bg-glow-afri::before {
+  content: "";
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(16, 185, 129, 0.12) 0%,
+    rgba(14, 165, 233, 0.08) 40%,
+    rgba(245, 158, 11, 0.05) 100%
+  );
+  pointer-events: none;
+  z-index: 0;
+  animation: pulse-afri 8s ease-in-out infinite;
+}
+
+@keyframes pulse-afri {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.05);
+  }
+}
+
+.text-gradient-afri {
+  background: linear-gradient(135deg, #047857 0%, #0ea5e9 45%, #f59e0b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.border-gradient-afri {
+  position: relative;
+  border: 0;
+  background: linear-gradient(135deg, #047857, #0ea5e9, #f59e0b) border-box;
+  -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: destination-out;
+  mask-composite: exclude;
+}
+
+/* Boutons dégradés principaux */
+.btn-gradient-afri {
+  background: linear-gradient(135deg, #047857 0%, #0ea5e9 50%, #f59e0b 100%);
+  color: #ffffff;
+  transition: transform 0.15s ease, filter 0.15s ease, opacity 0.15s ease;
+}
+
+.btn-gradient-afri:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.btn-gradient-afri:active {
+  transform: translateY(0);
+}
+
+.btn-gradient-afri:disabled {
+  opacity: 0.55;
+  filter: none;
+  transform: none;
+  cursor: not-allowed;
+}
+
+/* Badges verdict en dégradé */
+.badge-gradient-go {
+  background: linear-gradient(135deg, #10b981 0%, #34d399 100%);
+  color: #ffffff;
+}
+
+.badge-gradient-reserve {
+  background: linear-gradient(135deg, #f59e0b 0%, #fb923c 100%);
+  color: #ffffff;
+}
+
+.badge-gradient-nogo {
+  background: linear-gradient(135deg, #ef4444 0%, #f87171 100%);
+  color: #ffffff;
+}
+
+/* Badges échéance */
+.badge-deadline-ok {
+  background: linear-gradient(135deg, #10b981 0%, #047857 100%);
+  color: #ffffff;
+}
+
+.badge-deadline-soon {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+}
+
+.badge-deadline-urgent,
+.badge-deadline-today,
+.badge-deadline-expired {
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  color: #ffffff;
+}
+
+@layer utilities {
+  .text-afri-nuit {
+    color: #0f172a;
+  }
+  .text-afri-ardoise {
+    color: #334155;
+  }
+  .bg-afri-nuit {
+    background-color: #0f172a;
+  }
+  .bg-afri-emerald {
+    background-color: #10b981;
+  }
+  .border-afri-emerald {
+    border-color: #10b981;
+  }
+  .focus-afri-emerald:focus {
+    ring-color: #10b981;
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}

@@ -1,0 +1,289 @@
+"use client";
+
+import * as React from "react";
+import { createClient } from "@/lib/supabase/client";
+
+const ADMIN_EMAIL = "marketingdj12@gmail.com";
+
+type Plan = "free" | "pro" | "cabinet";
+
+const PLAN_LABELS: Record<Plan, string> = {
+  free: "Gratuit",
+  pro: "Pro PME",
+  cabinet: "Cabinet",
+};
+
+export default function AdminPage() {
+  const supabase = React.useMemo(() => createClient(), []);
+  const [session, setSession] = React.useState<any>(null);
+  const [user, setUser] = React.useState<any>(null);
+  const [isLoading, setIsLoading] = React.useState(true);
+  const [email, setEmail] = React.useState("");
+  const [connecting, setConnecting] = React.useState(false);
+  const [connectMessage, setConnectMessage] = React.useState("");
+  const [plan, setPlan] = React.useState<Plan>("pro");
+  const [status, setStatus] = React.useState<
+    "idle" | "loading" | "success" | "error"
+  >("idle");
+  const [message, setMessage] = React.useState("");
+
+  React.useEffect(() => {
+    let mounted = true;
+
+    const init = async () => {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const { data: userData } = await supabase.auth.getUser();
+        if (mounted) {
+          setSession(sessionData.session);
+          setUser(userData.user);
+        }
+      } catch {
+        if (mounted) {
+          setSession(null);
+          setUser(null);
+        }
+      } finally {
+        if (mounted) setIsLoading(false);
+      }
+    };
+
+    init();
+
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        if (mounted) setSession(session);
+      }
+    );
+
+    return () => {
+      mounted = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, [supabase]);
+
+  const currentEmail =
+    (session?.user?.email ?? user?.email ?? "").trim().toLowerCase();
+  const isAdmin = currentEmail === ADMIN_EMAIL;
+
+  const handleConnectAdmin = async () => {
+    setConnecting(true);
+    setConnectMessage("");
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: ADMIN_EMAIL,
+      });
+      if (error) throw error;
+      setConnectMessage(`Lien de connexion envoyé à ${ADMIN_EMAIL}`);
+    } catch (err: any) {
+      setConnectMessage(err?.message || "Impossible d'envoyer le lien");
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="text-sm text-slate-600">Vérification de la session…</div>
+      </div>
+    );
+  }
+
+  // Accès refusé si ce n'est pas l'administrateur
+  if (!isAdmin) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
+        <div className="max-w-md bg-white rounded-xl border border-slate-200 p-8 sm:p-10 shadow-sm text-center">
+          <h2 className="text-lg font-bold text-slate-900 mb-2">
+            Accès refusé
+          </h2>
+          <p className="text-xs text-slate-500 mb-4">
+            Session détectée&nbsp;:{" "}
+            <span className="font-mono text-slate-600">
+              {currentEmail || "aucune"}
+            </span>
+          </p>
+          <p className="text-sm text-slate-600 mb-6">
+            Cette page est réservée à l'administrateur&nbsp;
+            <strong>{ADMIN_EMAIL}</strong>.
+          </p>
+          {connectMessage && (
+            <p className="text-xs mb-4">
+              {connecting ? "Envoi en cours…" : connectMessage}
+            </p>
+          )}
+          <button
+            onClick={handleConnectAdmin}
+            disabled={connecting}
+            className="w-full py-2.5 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 disabled:opacity-60 flex items-center justify-center gap-2 mb-3"
+          >
+            {connecting ? (
+              <>
+                <svg className="w-4 h-4 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                Envoi…
+              </>
+            ) : (
+              `Se connecter avec ${ADMIN_EMAIL}`
+            )}
+          </button>
+          <a
+            href="/"
+            className="inline-flex items-center gap-1 text-sm text-emerald-600 hover:underline font-medium"
+          >
+            ← Retour à l'accueil
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatus("loading");
+    setMessage("");
+    try {
+      const res = await fetch("/api/admin/set-plan", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session?.access_token}`,
+        },
+        body: JSON.stringify({ email: email.trim(), plan }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatus("error");
+        setMessage(data.error || "Erreur lors de l'activation du forfait");
+        return;
+      }
+      setStatus("success");
+      setMessage(
+        `Forfait ${PLAN_LABELS[plan]} activé pour ${data.email || email}`
+      );
+    } catch (err: any) {
+      setStatus("error");
+      setMessage(err?.message || "Erreur inconnue");
+    } finally {
+      setStatus("idle");
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 p-6 sm:p-10">
+      <div className="max-w-xl mx-auto">
+        <div className="mb-8 flex items-center gap-2">
+          <span className="w-8 h-8 rounded-lg bg-emerald-100 flex items-center justify-center shrink-0">
+            <svg
+              className="w-5 h-5 text-emerald-600"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2"
+                d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+              />
+            </svg>
+          </span>
+          <h1 className="text-xl font-bold text-slate-900">
+            Administration AfriTender
+          </h1>
+        </div>
+          <p className="text-sm text-slate-600 mb-6">
+            Connecté en tant qu'administrateur&nbsp;
+            <strong className="text-slate-900">{session?.user?.email}</strong>. Modifiez le
+            forfait d'un client en un clic.
+          </p>
+
+        <form
+          onSubmit={handleSubmit}
+          className="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-5"
+        >
+          <div>
+            <label
+              className="block text-xs font-semibold text-slate-700 mb-1.5 uppercase tracking-wider"
+            >
+              Adresse e-mail du client
+            </label>
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="client@entreprise.sn"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              className="block text-xs font-semibold text-slate-700 mb-1.5 uppercase tracking-wider"
+            >
+              Forfait à activer
+            </label>
+            <select
+              value={plan}
+              onChange={(e) => setPlan(e.target.value as Plan)}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none"
+            >
+              <option value="free">Gratuit</option>
+              <option value="pro">Pro PME</option>
+              <option value="cabinet">Cabinet</option>
+            </select>
+          </div>
+
+          <button
+            type="submit"
+            disabled={status === "loading"}
+            className="w-full py-3 rounded-lg bg-gradient-afri text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-60 flex items-center justify-center gap-2"
+          >
+            {status === "loading" ? (
+              <>
+                <svg
+                  className="w-4 h-4 animate-spin shrink-0"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                >
+                  <circle
+                    className="opacity-25"
+                    cx="12"
+                    cy="12"
+                    r="10"
+                    stroke="currentColor"
+                    strokeWidth="4"
+                  ></circle>
+                  <path
+                    className="opacity-75"
+                    fill="currentColor"
+                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                  ></path>
+                </svg>
+                Activation en cours…
+              </>
+            ) : (
+              "Activer ce forfait"
+            )}
+          </button>
+
+          {status === "success" && (
+            <p className="text-xs text-emerald-700 bg-emerald-50 rounded-lg p-3 leading-relaxed">
+              {message}
+            </p>
+          )}
+          {status === "error" && (
+            <p className="text-xs text-red-700 bg-red-50 rounded-lg p-3 leading-relaxed">
+              {message}
+            </p>
+          )}
+        </form>
+      </div>
+    </div>
+  );
+}
