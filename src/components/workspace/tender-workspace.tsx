@@ -628,6 +628,10 @@ export function TenderWorkspace() {
             saveUserWorkspace(updated, getActiveSessionEmail()!);
           }
           setCloudSyncStatus("Forfait récupéré depuis le cloud");
+        } else if (!planResult.ok) {
+          setCloudSyncStatus(
+            `Erreur récupération forfait : ${planResult.error || "inconnue"}`
+          );
         }
       }
     };
@@ -656,6 +660,10 @@ export function TenderWorkspace() {
             if (getActiveSessionEmail()) {
               saveUserWorkspace(updated, getActiveSessionEmail()!);
             }
+          } else if (!planResult.ok) {
+            setCloudSyncStatus(
+              `Erreur récupération forfait : ${planResult.error || "inconnue"}`
+            );
           }
         }
       }
@@ -677,7 +685,9 @@ export function TenderWorkspace() {
     email: string | null,
     userId: string
   ) => {
-    let data: UserWorkspaceData = getDefaultWorkspaceData();
+    // Partie depuis le localStorage comme base (préserve les analyses locales)
+    const localData = loadUserWorkspace(email);
+    let data: UserWorkspaceData = { ...localData };
 
     const result = await pullWorkspaceFromCloud(userId);
     if (
@@ -695,19 +705,18 @@ export function TenderWorkspace() {
           ? cloud.plan
           : "free";
 
-      const defaults = getDefaultWorkspaceData();
-      data = {
-        ...defaults,
-        ...(cloud as Partial<UserWorkspaceData>),
-      } as UserWorkspaceData;
+      // Fusionner les champs cloud par-dessus les données locales
       if (cloud.profile && typeof cloud.profile === "object") {
         data.profile = {
-          ...defaults.profile,
+          ...data.profile,
           ...(cloud.profile as Partial<OrganizationProfile>),
         };
       }
       if (Array.isArray(cloud.checklist)) data.checklist = cloud.checklist;
-      if (Array.isArray(cloud.analyses)) data.analyses = cloud.analyses;
+      // Ne remplacer les analyses que si le cloud en contient réellement
+      if (Array.isArray(cloud.analyses) && cloud.analyses.length > 0) {
+        data.analyses = cloud.analyses;
+      }
       if (
         cloud.monthlyAnalysisCount &&
         typeof cloud.monthlyAnalysisCount === "object" &&
@@ -718,18 +727,19 @@ export function TenderWorkspace() {
           number
         >;
       }
-      // Le plan Supabase est la source de vérité absolue : il écrase le localStorage
+      // Le plan Supabase est la source de vérité absolue
       data.plan = rawPlan;
+    } else if (!result.ok) {
+      // Erreur cloud : conserver les données locales mais signaler l'erreur
+      setCloudSyncStatus(`Erreur cloud : ${result.error || "inconnue"}`);
     } else if (email) {
-      // Aucun enregistrement cloud : repli sur le localStorage
-      data = loadUserWorkspace(email);
+      // Aucun enregistrement cloud : les données locales sont déjà dans `data`
+      setCloudSyncStatus("Données locales (aucun enregistrement cloud)");
     }
 
     setWorkspace(data);
     setUserEmail(email);
-    // Persister le plan cloud dans localStorage afin que les appels ultérieurs
-    // à refreshWorkspace (événements storage / afritender-workspace-change)
-    // ne réécrasent pas le forfait par la valeur par défaut "free".
+    // Persister dans localStorage pour cohérence avec refreshWorkspace
     if (email) {
       saveUserWorkspace(data, email);
     }
@@ -1533,6 +1543,13 @@ export function TenderWorkspace() {
               <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider">
                 {cloudUser ? (cloudConfig.configured ? "Connecté via Supabase" : "Connecté") : "Mode local"}
               </span>
+              {cloudSyncStatus && (
+                <span
+                  className={`text-xs font-medium ${cloudSyncStatus.startsWith("Erreur") ? "text-red-600" : "text-slate-500"}`}
+                >
+                  {cloudSyncStatus}
+                </span>
+              )}
               {cloudUser ? (
                 <span className="text-xs font-medium text-slate-800">
                   {cloudUser.email}
