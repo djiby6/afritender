@@ -632,18 +632,30 @@ export function TenderWorkspace() {
     const config = getCloudConfig();
     setCloudConfig(config);
     const initCloud = async () => {
-      const user = await getCurrentUser();
+      // Récupérer l'utilisateur avec retry : getCurrentUser() peut retourner
+      // null au premier rendu (F5) si la session Supabase n'est pas encore
+      // restaurée. On retente jusqu'à 5 fois avec un délai de 500ms.
+      let user = await getCurrentUser();
+      let retries = 0;
+      while (!user && config.configured && retries < 5) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        user = await getCurrentUser();
+        retries++;
+      }
       setCloudUser(user);
-      // Recharger le workspace avec la bonne clé email dès que cloudUser est connu.
-      // On passe user.email directement (état React pas encore flushé après
-      // setCloudUser) pour éviter de lire la clé invité vide.
-      refreshWorkspace(user?.email ?? getActiveSessionEmail() ?? undefined);
-      if (user && config.configured) {
-        setCloudSyncStatus("Connecté via Supabase");
-        await loadWorkspaceFromCloudAuthoritative(user.email, user.id);
-        // Re-synchroniser l'état après le chargement cloud pour garantir que
-        // les analyses locales + cloud sont toutes présentes.
-        refreshWorkspace(user.email);
+
+      if (user) {
+        // Recharger le workspace avec la bonne clé email dès que cloudUser est connu.
+        // On passe user.email directement (état React pas encore flushé après
+        // setCloudUser) pour éviter de lire la clé invité vide.
+        refreshWorkspace(user.email ?? getActiveSessionEmail() ?? undefined);
+        if (config.configured) {
+          setCloudSyncStatus("Connecté via Supabase");
+          await loadWorkspaceFromCloudAuthoritative(user.email, user.id);
+          // Re-synchroniser l'état après le chargement cloud pour garantir que
+          // les analyses locales + cloud sont toutes présentes.
+          refreshWorkspace(user.email);
+        }
       } else if (!config.configured) {
         setCloudSyncStatus("Mode local (sauvegarde navigateur)");
       } else if (getActiveSessionEmail()) {
@@ -669,9 +681,12 @@ export function TenderWorkspace() {
         }
       }
       // Dernière tentative d'hydratation : si l'espace est encore vide,
-      // tenter une fois de plus avec l'email de session directe.
-      if (workspace.analyses.length === 0 && getActiveSessionEmail()) {
-        refreshWorkspace(getActiveSessionEmail());
+      // tenter une fois de plus avec l'email disponible.
+      if (workspace.analyses.length === 0) {
+        const retryEmail = user?.email ?? getActiveSessionEmail();
+        if (retryEmail) {
+          refreshWorkspace(retryEmail);
+        }
       }
     };
     initCloud();
