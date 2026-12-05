@@ -15,8 +15,13 @@ import {
   ShieldCheck,
   History,
   X,
+  Play,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import {
+  loadUserWorkspace,
+  TenderAnalysisRecord,
+} from "@/lib/afritender-storage";
 
 export interface TenderHistoryItem {
   id: string;
@@ -43,6 +48,7 @@ export default function Home() {
 
   const [showHistory, setShowHistory] = React.useState(false);
   const [history, setHistory] = React.useState<TenderHistoryItem[]>([]);
+  const [localAnalyses, setLocalAnalyses] = React.useState<TenderAnalysisRecord[]>([]);
   const [historyLoading, setHistoryLoading] = React.useState(false);
   const [historyError, setHistoryError] = React.useState("");
 
@@ -65,6 +71,22 @@ export default function Home() {
     }
   };
 
+  const loadLocalAnalyses = () => {
+    const workspace = loadUserWorkspace();
+    setLocalAnalyses(workspace.analyses);
+  };
+
+  const handleLoadLocalAnalysis = (analysis: TenderAnalysisRecord) => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("afritender-load-history-analysis", {
+          detail: { analysis },
+        })
+      );
+    }
+    setShowHistory(false);
+  };
+
   const loadTenderAnalysis = async (tenderId: string) => {
     try {
       const response = await fetch(`/api/tenders/${tenderId}`);
@@ -82,6 +104,7 @@ export default function Home() {
     if (session) {
       loadHistory();
     }
+    loadLocalAnalyses();
   }, [session, isSupabaseConfigured]);
 
   return (
@@ -195,12 +218,16 @@ export default function Home() {
                   {historyError}
                 </div>
               )}
-              {!historyLoading && !historyError && history.length === 0 && (
+              {!historyLoading && !historyError &&
+                history.length === 0 &&
+                localAnalyses.length === 0 && (
                 <p className="rounded-lg border border-dashed border-slate-200 py-8 text-center text-sm text-slate-500">
-                  Aucun appel d'offres enregistré dans l'historique cloud pour le moment.
+                  Aucun appel d'offres enregistré dans l'historique pour le
+                  moment.
                 </p>
               )}
-              {!historyLoading && !historyError && history.length > 0 && (
+              {!historyLoading && !historyError &&
+                (history.length > 0 || localAnalyses.length > 0) && (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead>
@@ -208,9 +235,11 @@ export default function Home() {
                         <th className="py-2.5 pr-4">Intitulé</th>
                         <th className="py-2.5 pr-4">Autorité contractante</th>
                         <th className="py-2.5 pr-4">Pays</th>
+                        <th className="py-2.5 pr-4">Source</th>
                         <th className="py-2.5 pr-4">Statut</th>
                         <th className="py-2.5 pr-4">Score Go/No-Go</th>
                         <th className="py-2.5 text-right">Créé le</th>
+                        <th className="py-2.5 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -224,6 +253,13 @@ export default function Home() {
                           </td>
                           <td className="py-3 pr-4 text-slate-600">
                             {t.country || "—"}
+                          </td>
+                          <td className="py-3 pr-4">
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-100"
+                            >
+                              Cloud
+                            </span>
                           </td>
                           <td className="py-3 pr-4">
                             <span
@@ -241,6 +277,73 @@ export default function Home() {
                           </td>
                           <td className="py-3 text-right text-slate-600">
                             {new Date(t.created_at).toLocaleDateString("fr-FR")}
+                          </td>
+                          <td className="py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                loadTenderAnalysis(t.id);
+                              }}
+                              className="text-xs text-slate-600 hover:text-emerald-700 underline underline-offset-4"
+                            >
+                              Voir
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                      {localAnalyses.map((a) => (
+                        <tr
+                          key={a.id}
+                          className="hover:bg-slate-50 cursor-pointer"
+                          onClick={() => handleLoadLocalAnalysis(a)}
+                        >
+                          <td className="py-3 pr-4 font-medium text-slate-900">
+                            {a.title}
+                          </td>
+                          <td className="py-3 pr-4 text-slate-600">
+                            {a.authority}
+                          </td>
+                          <td className="py-3 pr-4 text-slate-600">
+                            —
+                          </td>
+                          <td className="py-3 pr-4">
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100"
+                            >
+                              Local
+                            </span>
+                          </td>
+                          <td className="py-3 pr-4">
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                a.fitScore >= 75
+                                  ? "bg-emerald-100 text-emerald-700"
+                                  : a.fitScore >= 50
+                                  ? "bg-amber-100 text-amber-700"
+                                  : "bg-rose-100 text-rose-700"
+                              }`}
+                            >
+                              {a.verdict}
+                            </span>
+                          </td>
+                          <td className="py-3 pr-4 text-slate-600">
+                            {a.fitScore}/100
+                          </td>
+                          <td className="py-3 text-right text-slate-600">
+                            {a.createdAt}
+                          </td>
+                          <td className="py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleLoadLocalAnalysis(a);
+                              }}
+                              className="flex items-center gap-1 text-xs text-emerald-700 font-semibold"
+                            >
+                              <Play className="h-3 w-3" /> Charger
+                            </button>
                           </td>
                         </tr>
                       ))}

@@ -23,7 +23,6 @@ import {
   getActiveSessionEmail,
   getDefaultWorkspaceData,
   getMonthlyAnalysisCount,
-  getRemainingFreeAnalyses,
   canRunAnalysis,
   incrementMonthlyAnalysisCount,
   FREE_MONTHLY_LIMIT,
@@ -599,6 +598,20 @@ export function TenderWorkspace() {
     }
   };
 
+  const handleLoadHistoryAnalysis = (e: Event) => {
+    const custom = e as CustomEvent;
+    const { analysis } = custom.detail as { analysis: TenderAnalysisRecord };
+    if (!analysis) return;
+    const exists = workspace.analyses.some((a) => a.id === analysis.id);
+    if (!exists) {
+      setWorkspace((prev) => ({
+        ...prev,
+        analyses: [analysis, ...prev.analyses],
+      }));
+    }
+    setActiveAnalysis(analysis);
+  };
+
   useEffect(() => {
     refreshWorkspace();
 
@@ -673,11 +686,19 @@ export function TenderWorkspace() {
     window.addEventListener("afritender-session-change", refreshWorkspace);
     window.addEventListener("afritender-workspace-change", refreshWorkspace);
     window.addEventListener("storage", refreshWorkspace);
+    window.addEventListener(
+      "afritender-load-history-analysis",
+      handleLoadHistoryAnalysis
+    );
 
     return () => {
       window.removeEventListener("afritender-session-change", refreshWorkspace);
       window.removeEventListener("afritender-workspace-change", refreshWorkspace);
       window.removeEventListener("storage", refreshWorkspace);
+      window.removeEventListener(
+        "afritender-load-history-analysis",
+        handleLoadHistoryAnalysis
+      );
       authListener.data.subscription.unsubscribe();
     };
   }, [supabase]);
@@ -728,10 +749,11 @@ export function TenderWorkspace() {
         typeof cloud.monthlyAnalysisCount === "object" &&
         !Array.isArray(cloud.monthlyAnalysisCount)
       ) {
-        data.monthlyAnalysisCount = cloud.monthlyAnalysisCount as Record<
-          string,
-          number
-        >;
+        // Fusionner les compteurs mensuels locaux et cloud (ne pas écraser le local)
+        data.monthlyAnalysisCount = {
+          ...data.monthlyAnalysisCount,
+          ...(cloud.monthlyAnalysisCount as Record<string, number>),
+        };
       }
       // Le plan Supabase est la source de vérité absolue
       data.plan = rawPlan;
@@ -1590,11 +1612,11 @@ export function TenderWorkspace() {
             </span>
             {workspace.plan === "free" ? (
               <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 border border-amber-200">
-                Analyses : {getRemainingFreeAnalyses(workspace)} / {FREE_MONTHLY_LIMIT} ce mois
+                Analyses : {getMonthlyAnalysisCount(workspace)} / {FREE_MONTHLY_LIMIT} utilisées ce mois
               </span>
             ) : workspace.plan === "pro" ? (
               <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 border border-emerald-200">
-                Plan Pro — {getRemainingFreeAnalyses(workspace)} / {PRO_MONTHLY_LIMIT} analyses ce mois
+                Plan Pro — {getMonthlyAnalysisCount(workspace)} / {PRO_MONTHLY_LIMIT} analyses utilisées ce mois
               </span>
             ) : (
               <span className="rounded-full bg-purple-50 px-3 py-1 text-xs font-medium text-purple-800 border border-purple-200">
