@@ -622,11 +622,11 @@ export function TenderWorkspace() {
     const initCloud = async () => {
       // Récupérer l'utilisateur avec retry : getCurrentUser() peut retourner
       // null au premier rendu (F5) si la session Supabase n'est pas encore
-      // restaurée. On retente jusqu'à 5 fois avec un délai de 500ms.
+      // restaurée. On retente jusqu'à 15 fois avec un délai de 800ms.
       let user = await getCurrentUser();
       let retries = 0;
-      while (!user && config.configured && retries < 5) {
-        await new Promise((resolve) => setTimeout(resolve, 500));
+      while (!user && config.configured && retries < 15) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
         user = await getCurrentUser();
         retries++;
       }
@@ -689,6 +689,11 @@ export function TenderWorkspace() {
         if (user?.id && config.configured) {
           setCloudSyncStatus("Connecté via Supabase");
           await loadWorkspaceFromCloudAuthoritative(user.email, user.id);
+          refreshWorkspace(user.email);
+        } else if (user) {
+          // Utilisateur connu (mode local ou session restaurée) : hydrater
+          // immédiatement depuis la bonne clé localStorage.
+          setCloudSyncStatus("Connecté");
           refreshWorkspace(user.email);
         } else if (getActiveSessionEmail()) {
           const planResult = await fetchWorkspacePlanByEmail(
