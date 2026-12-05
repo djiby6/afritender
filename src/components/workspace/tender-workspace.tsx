@@ -546,6 +546,12 @@ export function TenderWorkspace() {
   const [cloudSyncStatus, setCloudSyncStatus] = useState("");
   const [persistError, setPersistError] = useState<string | null>(null);
   const [quotaNotice, setQuotaNotice] = useState<string | null>(null);
+  const [subscription, setSubscription] = useState<{
+    plan: "free" | "pro" | "cabinet";
+    usage: number;
+    limit: number;
+    loading: boolean;
+  } | null>(null);
 
   const [filterVerdict, setFilterVerdict] = useState<
     "Tous" | "GO" | "GO SOUS RÉSERVE" | "NO-GO"
@@ -597,6 +603,39 @@ export function TenderWorkspace() {
     }
   };
 
+  const loadSubscription = async () => {
+    const email = cloudUser?.email ?? userEmail ?? getActiveSessionEmail();
+    if (!email) {
+      setSubscription({ plan: "free", usage: 0, limit: 5, loading: false });
+      return;
+    }
+    setSubscription((prev) => ({
+      ...(prev ?? { plan: "free", usage: 0, limit: 5 }),
+      loading: true,
+    }));
+    try {
+      const [planRes, usageRes] = await Promise.all([
+        fetch(`/api/workspace/plan?email=${encodeURIComponent(email)}`),
+        fetch(`/api/workspace/usage?email=${encodeURIComponent(email)}`),
+      ]);
+      const planData = await planRes.json();
+      const usageData = await usageRes.json();
+      setSubscription({
+        plan:
+          usageData.plan === "free" ||
+          usageData.plan === "pro" ||
+          usageData.plan === "cabinet"
+            ? usageData.plan
+            : planData.plan ?? "free",
+        usage: typeof usageData.usage === "number" ? usageData.usage : 0,
+        limit: typeof usageData.limit === "number" ? usageData.limit : 5,
+        loading: false,
+      });
+    } catch {
+      setSubscription({ plan: "free", usage: 0, limit: 5, loading: false });
+    }
+  };
+
   const handleCountryChange = (value: string) => {
     setWorkspace({
       ...workspace,
@@ -643,6 +682,7 @@ export function TenderWorkspace() {
           // Re-synchroniser l'état après le chargement cloud pour garantir que
           // les analyses locales + cloud sont toutes présentes.
           refreshWorkspace(user.email);
+          await loadSubscription();
         }
       } else if (!config.configured) {
         setCloudSyncStatus("Mode local (sauvegarde navigateur)");
@@ -676,6 +716,7 @@ export function TenderWorkspace() {
           refreshWorkspace(retryEmail);
         }
       }
+      await loadSubscription();
     };
     initCloud();
 
@@ -690,11 +731,13 @@ export function TenderWorkspace() {
           setCloudSyncStatus("Connecté via Supabase");
           await loadWorkspaceFromCloudAuthoritative(user.email, user.id);
           refreshWorkspace(user.email);
+          await loadSubscription();
         } else if (user) {
           // Utilisateur connu (mode local ou session restaurée) : hydrater
           // immédiatement depuis la bonne clé localStorage.
           setCloudSyncStatus("Connecté");
           refreshWorkspace(user.email);
+          await loadSubscription();
         } else if (getActiveSessionEmail()) {
           const planResult = await fetchWorkspacePlanByEmail(
             getActiveSessionEmail()!
@@ -1395,14 +1438,9 @@ export function TenderWorkspace() {
     const sourceText = tenderText.trim();
     if (!sourceText) return;
 
-    if (!canRunAnalysis(workspace)) {
-      const used = getAnalysesUsedThisMonth(workspace);
-      const limit =
-        workspace.plan === "pro"
-          ? PRO_MONTHLY_LIMIT
-          : workspace.plan === "cabinet"
-          ? PRO_MONTHLY_LIMIT
-          : FREE_MONTHLY_LIMIT;
+    const used = subscription?.usage ?? 0;
+    const limit = subscription?.limit ?? 5;
+    if (!canRunAnalysis(workspace) || used >= limit) {
       setQuotaNotice(
         `Quota mensuel atteint (${used} / ${limit} analyses utilisées). Passez au plan Cabinet pour des analyses illimitées.`
       );
@@ -1676,17 +1714,21 @@ export function TenderWorkspace() {
             <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
               Dossier : {completedCount}/{workspace.checklist.length} pièces prêtes
             </span>
-            {workspace.plan === "free" ? (
-              <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 border border-amber-200">
-                Analyses : {getAnalysesUsedThisMonth(workspace)} / {FREE_MONTHLY_LIMIT} utilisées ce mois
+            {subscription?.loading ? (
+              <span className="rounded-full px-3 py-1 text-xs font-medium text-slate-500">
+                Chargement du quota…
               </span>
-            ) : workspace.plan === "pro" ? (
+            ) : subscription?.plan === "free" ? (
+              <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 border border-amber-200">
+                Analyses : {subscription.usage} / {subscription.limit} utilisées ce mois
+              </span>
+            ) : subscription?.plan === "pro" ? (
               <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 border border-emerald-200">
-                Plan Pro — {getAnalysesUsedThisMonth(workspace)} / {PRO_MONTHLY_LIMIT} analyses utilisées ce mois
+                Plan Pro — {subscription.usage} / {subscription.limit} analyses utilisées ce mois
               </span>
             ) : (
               <span className="rounded-full bg-purple-50 px-3 py-1 text-xs font-medium text-purple-800 border border-purple-200">
-                Plan Cabinet — Analyses illimitées + multi-dossiers
+                Plan Cabinet — Analyses illimitées
               </span>
             )}
             <button
