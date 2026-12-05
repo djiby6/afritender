@@ -177,14 +177,8 @@ export function getMonthlyAnalysisCount(
 export function getRemainingFreeAnalyses(
   data: Partial<UserWorkspaceData>
 ): number {
-  const key = getCurrentMonthKey();
-  const stored =
-    typeof data.monthlyAnalysisCount === "object" &&
-    data.monthlyAnalysisCount !== null &&
-    !Array.isArray(data.monthlyAnalysisCount)
-      ? (data.monthlyAnalysisCount as Record<string, number>)[key] || 0
-      : 0;
-  const monthlyCount = stored > 0 ? stored : getAnalysesUsedThisMonth(data);
+  // Source de vérité : compter les analyses réellement effectuées ce mois.
+  const monthlyCount = getAnalysesUsedThisMonth(data);
 
   if (data.plan === "cabinet") {
     return PRO_MONTHLY_LIMIT;
@@ -204,18 +198,14 @@ export function incrementMonthlyAnalysisCount(
   data: UserWorkspaceData
 ): UserWorkspaceData {
   const key = getCurrentMonthKey();
-  const count =
-    typeof data.monthlyAnalysisCount === "object" &&
-    data.monthlyAnalysisCount !== null &&
-    !Array.isArray(data.monthlyAnalysisCount) &&
-    (data.monthlyAnalysisCount as Record<string, number>)[key] > 0
-      ? (data.monthlyAnalysisCount as Record<string, number>)[key]!
-      : getAnalysesUsedThisMonth(data);
+  // data.analyses contient déjà le nouvel enregistrement, donc
+  // getAnalysesUsedThisMonth retourne déjà le total correct pour le mois.
+  const actualCount = getAnalysesUsedThisMonth(data);
   return {
     ...data,
     monthlyAnalysisCount: {
       ...data.monthlyAnalysisCount,
-      [key]: count + 1,
+      [key]: actualCount,
     },
   };
 }
@@ -224,17 +214,8 @@ export function getAnalysesUsedThisMonth(
   data: Partial<UserWorkspaceData>
 ): number {
   const key = getCurrentMonthKey();
-  const stored =
-    typeof data.monthlyAnalysisCount === "object" &&
-    data.monthlyAnalysisCount !== null &&
-    !Array.isArray(data.monthlyAnalysisCount)
-      ? (data.monthlyAnalysisCount as Record<string, number>)[key] || 0
-      : 0;
-  if (stored > 0) return stored;
-
-  // Fallback : compter les analyses crées ce mois si le compteur est vide
-  // (permet de récupérer après une perte du compteur mensuel).
-  // createdAt peut être au format ISO "YYYY-MM-DD" ou français "DD/MM/YYYY"
+  // Source de vérité : compter directement les analyses du mois courant.
+  // createdAt peut être au format ISO "YYYY-MM-DD" ou français "D/M/YYYY"
   // (toLocaleDateString("fr-FR")), donc on extrait l'année/mois de façon robuste.
   const analyses = Array.isArray(data.analyses) ? data.analyses : [];
   return analyses.filter((a) => extractYearMonth(a.createdAt) === key).length;
@@ -251,8 +232,7 @@ function backfillMonthlyAnalysisCount(
       ? { ...(data.monthlyAnalysisCount as Record<string, number>) }
       : {};
 
-  if (existing[key] && existing[key] > 0) return existing;
-
+  // Toujours recalculer depuis les analyses pour garantir la cohérence.
   const analyses = Array.isArray(data.analyses) ? data.analyses : [];
   const countThisMonth = analyses.filter(
     (a) => extractYearMonth(a.createdAt) === key
@@ -266,16 +246,16 @@ function backfillMonthlyAnalysisCount(
 
 /**
  * Extrait "YYYY-MM" depuis une date au format ISO "YYYY-MM-DD" ou français
- * "DD/MM/YYYY" (toLocaleDateString("fr-FR")). Retourne null si inparseable.
+ * "D/M/YYYY" ou "DD/MM/YYYY" (toLocaleDateString("fr-FR")). Retourne null si inparseable.
  */
 function extractYearMonth(createdAt: string): string | null {
   if (!createdAt) return null;
   // ISO : 2026-12-05
-  const iso = createdAt.match(/^(\d{4})-(\d{2})/);
-  if (iso) return `${iso[1]}-${iso[2]}`;
-  // Français : 05/12/2026
-  const fr = createdAt.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (fr) return `${fr[3]}-${fr[2]}`;
+  const iso = createdAt.match(/^(\d{4})-(\d{1,2})/);
+  if (iso) return `${iso[1]}-${String(iso[2]).padStart(2, "0")}`;
+  // Français : 5/12/2026 ou 05/12/2026
+  const fr = createdAt.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (fr) return `${fr[3]}-${String(fr[2]).padStart(2, "0")}`;
   return null;
 }
 

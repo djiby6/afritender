@@ -545,6 +545,7 @@ export function TenderWorkspace() {
   const [authError, setAuthError] = useState("");
   const [cloudSyncStatus, setCloudSyncStatus] = useState("");
   const [persistError, setPersistError] = useState<string | null>(null);
+  const [quotaNotice, setQuotaNotice] = useState<string | null>(null);
 
   const [filterVerdict, setFilterVerdict] = useState<
     "Tous" | "GO" | "GO SOUS RÉSERVE" | "NO-GO"
@@ -1371,8 +1372,20 @@ export function TenderWorkspace() {
     if (!sourceText) return;
 
     if (!canRunAnalysis(workspace)) {
+      const used = getAnalysesUsedThisMonth(workspace);
+      const limit =
+        workspace.plan === "pro"
+          ? PRO_MONTHLY_LIMIT
+          : workspace.plan === "cabinet"
+          ? PRO_MONTHLY_LIMIT
+          : FREE_MONTHLY_LIMIT;
+      setQuotaNotice(
+        `Quota mensuel atteint (${used} / ${limit} analyses utilisées). Passez au plan Cabinet pour des analyses illimitées.`
+      );
       return;
     }
+
+    setQuotaNotice(null);
 
     // Éviter un doublon exact consécutif (même titre et même score)
     const lastAnalysis = workspace.analyses[0];
@@ -2040,6 +2053,19 @@ export function TenderWorkspace() {
               </div>
 
               <div className="flex justify-end">
+                {quotaNotice && (
+                  <div className="mb-3 w-full rounded-lg border border-red-200 bg-red-50 p-3">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="h-4 w-4 text-red-600 mt-0.5"/>
+                      <div className="text-sm text-red-800">
+                        <p className="font-semibold mb-1">
+                          Quota mensuel atteint
+                        </p>
+                        <p className="text-xs">{quotaNotice}</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 {!canRunAnalysis(workspace) && (workspace.plan === "free" || workspace.plan === "pro") && (
                   <div className="mb-3 w-full rounded-lg border border-amber-200 bg-amber-50 p-3">
                     <div className="flex items-start gap-2">
