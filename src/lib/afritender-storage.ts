@@ -178,11 +178,13 @@ export function getRemainingFreeAnalyses(
   data: Partial<UserWorkspaceData>
 ): number {
   const key = getCurrentMonthKey();
-  const monthlyCount =
+  const stored =
     typeof data.monthlyAnalysisCount === "object" &&
-    data.monthlyAnalysisCount !== null
-      ? data.monthlyAnalysisCount[key] || 0
+    data.monthlyAnalysisCount !== null &&
+    !Array.isArray(data.monthlyAnalysisCount)
+      ? (data.monthlyAnalysisCount as Record<string, number>)[key] || 0
       : 0;
+  const monthlyCount = stored > 0 ? stored : getAnalysesUsedThisMonth(data);
 
   if (data.plan === "cabinet") {
     return PRO_MONTHLY_LIMIT;
@@ -202,7 +204,13 @@ export function incrementMonthlyAnalysisCount(
   data: UserWorkspaceData
 ): UserWorkspaceData {
   const key = getCurrentMonthKey();
-  const count = (data.monthlyAnalysisCount && data.monthlyAnalysisCount[key]) || 0;
+  const count =
+    typeof data.monthlyAnalysisCount === "object" &&
+    data.monthlyAnalysisCount !== null &&
+    !Array.isArray(data.monthlyAnalysisCount) &&
+    (data.monthlyAnalysisCount as Record<string, number>)[key] > 0
+      ? (data.monthlyAnalysisCount as Record<string, number>)[key]!
+      : getAnalysesUsedThisMonth(data);
   return {
     ...data,
     monthlyAnalysisCount: {
@@ -210,6 +218,52 @@ export function incrementMonthlyAnalysisCount(
       [key]: count + 1,
     },
   };
+}
+
+export function getAnalysesUsedThisMonth(
+  data: Partial<UserWorkspaceData>
+): number {
+  const key = getCurrentMonthKey();
+  const stored =
+    typeof data.monthlyAnalysisCount === "object" &&
+    data.monthlyAnalysisCount !== null &&
+    !Array.isArray(data.monthlyAnalysisCount)
+      ? (data.monthlyAnalysisCount as Record<string, number>)[key] || 0
+      : 0;
+  if (stored > 0) return stored;
+
+  // Fallback : compter les analyses crées ce mois si le compteur est vide
+  // (permet de récupérer après une perte du compteur mensuel).
+  const analyses = Array.isArray(data.analyses) ? data.analyses : [];
+  return analyses.filter((a) => {
+    const created = a.createdAt || "";
+    return created.startsWith(key);
+  }).length;
+}
+
+function backfillMonthlyAnalysisCount(
+  data: Partial<UserWorkspaceData>
+): Record<string, number> {
+  const key = getCurrentMonthKey();
+  const existing =
+    typeof data.monthlyAnalysisCount === "object" &&
+    data.monthlyAnalysisCount !== null &&
+    !Array.isArray(data.monthlyAnalysisCount)
+      ? { ...(data.monthlyAnalysisCount as Record<string, number>) }
+      : {};
+
+  if (existing[key] && existing[key] > 0) return existing;
+
+  const analyses = Array.isArray(data.analyses) ? data.analyses : [];
+  const countThisMonth = analyses.filter((a) => {
+    const created = a.createdAt || "";
+    return created.startsWith(key);
+  }).length;
+
+  if (countThisMonth > 0) {
+    return { ...existing, [key]: countThisMonth };
+  }
+  return existing;
 }
 
 export function getActiveSessionEmail(): string | null {
@@ -311,12 +365,7 @@ function parseWorkspaceData(parsed: Partial<UserWorkspaceData>): UserWorkspaceDa
       (parsed.plan === "free" || parsed.plan === "pro" || parsed.plan === "cabinet")
         ? parsed.plan
         : defaults.plan,
-    monthlyAnalysisCount:
-      typeof parsed.monthlyAnalysisCount === "object" &&
-      parsed.monthlyAnalysisCount !== null &&
-      !Array.isArray(parsed.monthlyAnalysisCount)
-        ? parsed.monthlyAnalysisCount
-        : defaults.monthlyAnalysisCount,
+    monthlyAnalysisCount: backfillMonthlyAnalysisCount(parsed),
   };
 }
 

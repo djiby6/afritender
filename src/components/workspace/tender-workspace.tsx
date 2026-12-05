@@ -22,7 +22,7 @@ import {
 import {
   getActiveSessionEmail,
   getDefaultWorkspaceData,
-  getMonthlyAnalysisCount,
+  getAnalysesUsedThisMonth,
   canRunAnalysis,
   incrementMonthlyAnalysisCount,
   FREE_MONTHLY_LIMIT,
@@ -1612,11 +1612,11 @@ export function TenderWorkspace() {
             </span>
             {workspace.plan === "free" ? (
               <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 border border-amber-200">
-                Analyses : {getMonthlyAnalysisCount(workspace)} / {FREE_MONTHLY_LIMIT} utilisées ce mois
+                Analyses : {getAnalysesUsedThisMonth(workspace)} / {FREE_MONTHLY_LIMIT} utilisées ce mois
               </span>
             ) : workspace.plan === "pro" ? (
               <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 border border-emerald-200">
-                Plan Pro — {getMonthlyAnalysisCount(workspace)} / {PRO_MONTHLY_LIMIT} analyses utilisées ce mois
+                Plan Pro — {getAnalysesUsedThisMonth(workspace)} / {PRO_MONTHLY_LIMIT} analyses utilisées ce mois
               </span>
             ) : (
               <span className="rounded-full bg-purple-50 px-3 py-1 text-xs font-medium text-purple-800 border border-purple-200">
