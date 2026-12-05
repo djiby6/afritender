@@ -603,9 +603,9 @@ export function TenderWorkspace() {
     }
   };
 
-  const loadSubscription = async () => {
-    const email = cloudUser?.email ?? userEmail ?? getActiveSessionEmail();
-    if (!email) {
+  const loadSubscription = async (email?: string | null) => {
+    const targetEmail = email ?? cloudUser?.email ?? userEmail ?? getActiveSessionEmail();
+    if (!targetEmail) {
       setSubscription({ plan: "free", usage: 0, limit: 5, loading: false });
       return;
     }
@@ -615,8 +615,8 @@ export function TenderWorkspace() {
     }));
     try {
       const [planRes, usageRes] = await Promise.all([
-        fetch(`/api/workspace/plan?email=${encodeURIComponent(email)}`),
-        fetch(`/api/workspace/usage?email=${encodeURIComponent(email)}`),
+        fetch(`/api/workspace/plan?email=${encodeURIComponent(targetEmail)}`),
+        fetch(`/api/workspace/usage?email=${encodeURIComponent(targetEmail)}`),
       ]);
       const planData = await planRes.json();
       const usageData = await usageRes.json();
@@ -682,7 +682,7 @@ export function TenderWorkspace() {
           // Re-synchroniser l'état après le chargement cloud pour garantir que
           // les analyses locales + cloud sont toutes présentes.
           refreshWorkspace(user.email);
-          await loadSubscription();
+          await loadSubscription(user.email);
         }
       } else if (!config.configured) {
         setCloudSyncStatus("Mode local (sauvegarde navigateur)");
@@ -716,7 +716,7 @@ export function TenderWorkspace() {
           refreshWorkspace(retryEmail);
         }
       }
-      await loadSubscription();
+      await loadSubscription(user?.email ?? getActiveSessionEmail());
     };
     initCloud();
 
@@ -731,13 +731,13 @@ export function TenderWorkspace() {
           setCloudSyncStatus("Connecté via Supabase");
           await loadWorkspaceFromCloudAuthoritative(user.email, user.id);
           refreshWorkspace(user.email);
-          await loadSubscription();
+          await loadSubscription(user.email);
         } else if (user) {
           // Utilisateur connu (mode local ou session restaurée) : hydrater
           // immédiatement depuis la bonne clé localStorage.
           setCloudSyncStatus("Connecté");
           refreshWorkspace(user.email);
-          await loadSubscription();
+          await loadSubscription(user.email);
         } else if (getActiveSessionEmail()) {
           const planResult = await fetchWorkspacePlanByEmail(
             getActiveSessionEmail()!
@@ -1495,6 +1495,7 @@ export function TenderWorkspace() {
 
       setActiveAnalysis(newRecord);
       await persistWorkspace(updated);
+      setSubscription((prev) => (prev ? { ...prev, usage: prev.usage + 1 } : prev));
     } finally {
       setAnalyzing(false);
     }
