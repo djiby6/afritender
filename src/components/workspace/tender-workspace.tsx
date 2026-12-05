@@ -562,7 +562,11 @@ export function TenderWorkspace() {
   const supabase = React.useMemo(() => createClient(), []);
 
   const refreshWorkspace = () => {
-    const email = getActiveSessionEmail();
+    // Pour les utilisateurs connectés via Supabase, getActiveSessionEmail()
+    // retourne null (la clé afritender_direct_session n'est renseignée qu'en
+    // mode hors cloud). On utilise donc cloudUser.email comme source de
+    // vérité pour lire/ecrire sous la bonne clé localStorage.
+    const email = cloudUser?.email ?? getActiveSessionEmail();
     setUserEmail(email);
     const loaded = loadUserWorkspace(email);
     setWorkspace(loaded);
@@ -621,6 +625,9 @@ export function TenderWorkspace() {
     const initCloud = async () => {
       const user = await getCurrentUser();
       setCloudUser(user);
+      // Recharger le workspace avec la bonne clé email dès que cloudUser est connu
+      // (getActiveSessionEmail() est null pour les utilisateurs Supabase).
+      refreshWorkspace();
       if (user && config.configured) {
         setCloudSyncStatus("Connecté via Supabase");
         await loadWorkspaceFromCloudAuthoritative(user.email, user.id);
@@ -749,11 +756,20 @@ export function TenderWorkspace() {
         typeof cloud.monthlyAnalysisCount === "object" &&
         !Array.isArray(cloud.monthlyAnalysisCount)
       ) {
-        // Fusionner les compteurs mensuels locaux et cloud (ne pas écraser le local)
-        data.monthlyAnalysisCount = {
+        // Fusionner les compteurs mensuels locaux et cloud sans jamais
+        // laisser une valeur cloud (0 ou ancienne) écraser un compteur local
+        // plus récent. On prend le maximum par clef de mois.
+        const cloudCounts = cloud.monthlyAnalysisCount as Record<string, number>;
+        const mergedCounts: Record<string, number> = {
           ...data.monthlyAnalysisCount,
-          ...(cloud.monthlyAnalysisCount as Record<string, number>),
         };
+        for (const [monthKey, cloudCount] of Object.entries(cloudCounts)) {
+          const localCount = mergedCounts[monthKey] ?? 0;
+          if (cloudCount > localCount) {
+            mergedCounts[monthKey] = cloudCount;
+          }
+        }
+        data.monthlyAnalysisCount = mergedCounts;
       }
       // Le plan Supabase est la source de vérité absolue
       data.plan = rawPlan;
@@ -803,7 +819,11 @@ export function TenderWorkspace() {
     setPersistError(null);
     // Persistance locale immédiate (compte authentifié OU invité) afin que
     // l'historique survive à un rechargement (F5).
-    const localOk = saveUserWorkspace(toSave, userEmail);
+    // Pour les utilisateurs Supabase, userEmail peut être null car
+    // getActiveSessionEmail() ne renseigne pas la clé afritender_direct_session
+    // en mode cloud ; on utilise donc cloudUser.email comme clé de premier recours.
+    const saveEmail = cloudUser?.email ?? userEmail;
+    const localOk = saveUserWorkspace(toSave, saveEmail);
     if (!localOk) {
       const msg = "Échec de la sauvegarde locale (localStorage).";
       setPersistError(msg);
