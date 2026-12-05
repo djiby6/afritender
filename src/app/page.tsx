@@ -126,7 +126,7 @@ export default function Home() {
               </div>
             </div>
             <div className="flex items-center gap-4">
-              <Badge variant="outline" className="text-xs">
+              <Badge variant="outline" className="text-xs text-white border-slate-600">
                 <Clock className="mr-1.5 h-3 w-3" /> V1 - Bêta
               </Badge>
               <div className="text-sm text-slate-300">PME Afrique • DAO / RFP</div>

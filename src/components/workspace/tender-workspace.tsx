@@ -570,9 +570,9 @@ export function TenderWorkspace() {
     // source de vérité pour lire/ecrire sous la bonne clé localStorage.
     const email = forcedEmail ?? cloudUser?.email ?? getActiveSessionEmail();
     setUserEmail(email);
+    // Lire depuis la clé email (compte connecté) ET depuis la clé invité
+    // (analyses faites avant connexion), puis fusionner sans doublons.
     const loaded = loadUserWorkspace(email);
-    // S'assurer que les analyses locales (clé invité incluse) sont toujours
-    // présentes dans l'état, même si la clé email est vide ou absente.
     const guestData = loadUserWorkspace();
     const loadedIds = new Set(loaded.analyses.map((a) => a.id));
     const mergedAnalyses = [
@@ -637,10 +637,13 @@ export function TenderWorkspace() {
       // Recharger le workspace avec la bonne clé email dès que cloudUser est connu.
       // On passe user.email directement (état React pas encore flushé après
       // setCloudUser) pour éviter de lire la clé invité vide.
-      refreshWorkspace(user?.email ?? undefined);
+      refreshWorkspace(user?.email ?? getActiveSessionEmail() ?? undefined);
       if (user && config.configured) {
         setCloudSyncStatus("Connecté via Supabase");
         await loadWorkspaceFromCloudAuthoritative(user.email, user.id);
+        // Re-synchroniser l'état après le chargement cloud pour garantir que
+        // les analyses locales + cloud sont toutes présentes.
+        refreshWorkspace(user.email);
       } else if (!config.configured) {
         setCloudSyncStatus("Mode local (sauvegarde navigateur)");
       } else if (getActiveSessionEmail()) {
@@ -665,6 +668,11 @@ export function TenderWorkspace() {
           );
         }
       }
+      // Dernière tentative d'hydratation : si l'espace est encore vide,
+      // tenter une fois de plus avec l'email de session directe.
+      if (workspace.analyses.length === 0 && getActiveSessionEmail()) {
+        refreshWorkspace(getActiveSessionEmail());
+      }
     };
     initCloud();
 
@@ -678,6 +686,7 @@ export function TenderWorkspace() {
         if (user?.id && config.configured) {
           setCloudSyncStatus("Connecté via Supabase");
           await loadWorkspaceFromCloudAuthoritative(user.email, user.id);
+          refreshWorkspace(user.email);
         } else if (getActiveSessionEmail()) {
           const planResult = await fetchWorkspacePlanByEmail(
             getActiveSessionEmail()!
