@@ -571,17 +571,26 @@ export function TenderWorkspace() {
     const email = forcedEmail ?? cloudUser?.email ?? getActiveSessionEmail();
     setUserEmail(email);
     const loaded = loadUserWorkspace(email);
-    setWorkspace(loaded);
+    // S'assurer que les analyses locales (clé invité incluse) sont toujours
+    // présentes dans l'état, même si la clé email est vide ou absente.
+    const guestData = loadUserWorkspace();
+    const loadedIds = new Set(loaded.analyses.map((a) => a.id));
+    const mergedAnalyses = [
+      ...loaded.analyses,
+      ...guestData.analyses.filter((a) => a.id && !loadedIds.has(a.id)),
+    ];
+    const merged = { ...loaded, analyses: mergedAnalyses };
+    setWorkspace(merged);
     // Détecter si la devise a été forcée manuellement (diffère du défaut du pays)
-    const defaultCurrency = COUNTRY_DEFAULT_CURRENCY[loaded.profile.country];
+    const defaultCurrency = COUNTRY_DEFAULT_CURRENCY[merged.profile.country];
     setCurrencyManuallySet(
-      defaultCurrency ? loaded.profile.currency !== defaultCurrency : true
+      defaultCurrency ? merged.profile.currency !== defaultCurrency : true
     );
-    if (loaded.analyses.length > 0) {
+    if (merged.analyses.length > 0) {
       setActiveAnalysis((prev) =>
-        prev && loaded.analyses.some((a) => a.id === prev.id)
-          ? loaded.analyses.find((a) => a.id === prev.id) ?? loaded.analyses[0]
-          : loaded.analyses[0]
+        prev && merged.analyses.some((a) => a.id === prev.id)
+          ? merged.analyses.find((a) => a.id === prev.id) ?? merged.analyses[0]
+          : merged.analyses[0]
       );
     } else {
       setActiveAnalysis(null);
@@ -608,13 +617,11 @@ export function TenderWorkspace() {
     const custom = e as CustomEvent;
     const { analysis } = custom.detail as { analysis: TenderAnalysisRecord };
     if (!analysis) return;
-    const exists = workspace.analyses.some((a) => a.id === analysis.id);
-    if (!exists) {
-      setWorkspace((prev) => ({
-        ...prev,
-        analyses: [analysis, ...prev.analyses],
-      }));
-    }
+    setWorkspace((prev) => {
+      const exists = prev.analyses.some((a) => a.id === analysis.id);
+      if (exists) return prev;
+      return { ...prev, analyses: [analysis, ...prev.analyses] };
+    });
     setActiveAnalysis(analysis);
   };
 
@@ -726,7 +733,15 @@ export function TenderWorkspace() {
   ) => {
     // Partie depuis le localStorage comme base (préserve les analyses locales)
     const localData = loadUserWorkspace(email);
-    let data: UserWorkspaceData = { ...localData };
+    // S'assurer que les analyses locales (clé invité incluse) sont toujours
+    // présentes, même si la clé email est vide ou absente (défense en profondeur).
+    const guestData = loadUserWorkspace();
+    const localIds = new Set(localData.analyses.map((a) => a.id));
+    const mergedLocalAnalyses = [
+      ...localData.analyses,
+      ...guestData.analyses.filter((a) => a.id && !localIds.has(a.id)),
+    ];
+    let data: UserWorkspaceData = { ...localData, analyses: mergedLocalAnalyses };
 
     const result = await pullWorkspaceFromCloud(userId);
     if (
