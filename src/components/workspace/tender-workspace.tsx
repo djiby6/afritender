@@ -545,6 +545,7 @@ export function TenderWorkspace() {
   const [authNotice, setAuthNotice] = useState("");
   const [authError, setAuthError] = useState("");
   const [cloudSyncStatus, setCloudSyncStatus] = useState("");
+  const [persistError, setPersistError] = useState<string | null>(null);
 
   const [filterVerdict, setFilterVerdict] = useState<
     "Tous" | "GO" | "GO SOUS RÉSERVE" | "NO-GO"
@@ -777,12 +778,25 @@ export function TenderWorkspace() {
     }
     const toSave = { ...updated, plan: planToSave };
     setWorkspace(toSave);
+    setPersistError(null);
     // Persistance locale immédiate (compte authentifié OU invité) afin que
     // l'historique survive à un rechargement (F5).
-    saveUserWorkspace(toSave, userEmail);
+    const localOk = saveUserWorkspace(toSave, userEmail);
+    if (!localOk) {
+      const msg = "Échec de la sauvegarde locale (localStorage).";
+      setPersistError(msg);
+      setCloudSyncStatus(msg);
+      return;
+    }
     // Synchronisation cloud si connecté et configuré.
     if (cloudConfig.configured && cloudUser) {
-      await syncWorkspaceToCloud(cloudUser.id, toSave);
+      const cloudResult = await syncWorkspaceToCloud(cloudUser.id, toSave);
+      if (!cloudResult.ok) {
+        const msg = `Échec de la synchronisation cloud : ${cloudResult.error || "inconnue"}`;
+        setPersistError(msg);
+        setCloudSyncStatus(msg);
+        return;
+      }
     }
   };
 
@@ -875,9 +889,9 @@ export function TenderWorkspace() {
     }
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    persistWorkspace(workspace);
+    await persistWorkspace(workspace);
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2500);
   };
@@ -965,7 +979,7 @@ export function TenderWorkspace() {
 
       setWorkspace(updated);
       setActiveAnalysis(updatedRecord);
-      persistWorkspace(updated);
+      await persistWorkspace(updated);
     } finally {
       setRecalculating(false);
     }
@@ -1300,7 +1314,7 @@ export function TenderWorkspace() {
     }
   };
 
-  const handleRunAnalysis = (e: React.FormEvent) => {
+  const handleRunAnalysis = async (e: React.FormEvent) => {
     e.preventDefault();
     const sourceText = tenderText.trim();
     if (!sourceText) return;
@@ -1354,7 +1368,7 @@ export function TenderWorkspace() {
       });
 
       setActiveAnalysis(newRecord);
-      persistWorkspace(updated);
+      await persistWorkspace(updated);
     } finally {
       setAnalyzing(false);
     }
@@ -1394,7 +1408,7 @@ export function TenderWorkspace() {
     persistWorkspace(updated);
   };
 
-  const handleAddManualRecord = (e: React.FormEvent) => {
+  const handleAddManualRecord = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualTitle.trim() || !manualAuthority.trim()) return;
 
@@ -1432,7 +1446,7 @@ export function TenderWorkspace() {
       analyses: [record, ...workspace.analyses],
     };
     setActiveAnalysis(record);
-    persistWorkspace(updated);
+    await persistWorkspace(updated);
 
     setManualTitle("");
     setManualAuthority("");
@@ -1470,7 +1484,7 @@ export function TenderWorkspace() {
     setEditNotes("");
   };
 
-  const handleSaveEditAnalysis = (e: React.FormEvent) => {
+  const handleSaveEditAnalysis = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingId) return;
 
@@ -1512,7 +1526,7 @@ export function TenderWorkspace() {
     if (activeAnalysis?.id === editingId) {
       setActiveAnalysis(updatedRecord);
     }
-    persistWorkspace(updated);
+    await persistWorkspace(updated);
     handleCancelEditAnalysis();
   };
 
@@ -1554,6 +1568,11 @@ export function TenderWorkspace() {
                   className={`text-xs font-medium ${cloudSyncStatus.startsWith("Erreur") ? "text-red-600" : "text-slate-500"}`}
                 >
                   {cloudSyncStatus}
+                </span>
+              )}
+              {persistError && (
+                <span className="text-xs font-medium text-red-600 bg-red-50 px-2 py-0.5 rounded">
+                  ⚠ {persistError}
                 </span>
               )}
               {cloudUser ? (
