@@ -721,7 +721,7 @@ export function TenderWorkspace() {
     initCloud();
 
     // Écouter les changements d'authentification Supabase pour recharger le workspace
-    const authListener = supabase.auth.onAuthStateChange(
+    const authListener = supabase?.auth?.onAuthStateChange(
       async (_event: string, session: any) => {
         const user = session?.user
           ? { id: session.user.id, email: session.user.email ?? null }
@@ -775,7 +775,7 @@ export function TenderWorkspace() {
         onRefreshWorkspace
       );
       window.removeEventListener("storage", onRefreshWorkspace);
-      authListener.data.subscription.unsubscribe();
+      authListener?.data.subscription.unsubscribe();
     };
   }, [supabase]);
 

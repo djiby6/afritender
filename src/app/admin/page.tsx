@@ -15,6 +15,26 @@ const PLAN_LABELS: Record<Plan, string> = {
 
 export default function AdminPage() {
   const supabase = React.useMemo(() => createClient(), []);
+
+  // Supabase non configuré : la page d'administration ne peut fonctionner
+  // sans les variables d'environnement. Aucun crash au prerender.
+  if (!supabase) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
+        <div className="max-w-md bg-white rounded-xl border border-slate-200 p-8 shadow-sm text-center">
+          <h2 className="text-lg font-bold text-slate-900 mb-2">
+            Configuration manquante
+          </h2>
+          <p className="text-sm text-slate-600 mb-6">
+            Supabase n'est pas configuré (NEXT_PUBLIC_SUPABASE_URL /
+            NEXT_PUBLIC_SUPABASE_ANON_KEY absentes). Cette page est
+            indisponible.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   const [session, setSession] = React.useState<any>(null);
   const [user, setUser] = React.useState<any>(null);
   const [isLoading, setIsLoading] = React.useState(true);

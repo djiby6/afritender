@@ -22,6 +22,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const supabase = React.useMemo(() => createClient(), []);
 
+  // Supabase non configuré : le contexte reste vide (mode hors ligne),
+  // aucun appel Supabase n'est effectué, aucun crash au prerender.
+  if (!supabase) {
+    const value: AuthContextType = {
+      isSupabaseConfigured: false,
+      isLoading: false,
+      user: null,
+      session: null,
+      signIn: async () => {
+        throw new Error("Supabase non configuré");
+      },
+      signUp: async () => {
+        throw new Error("Supabase non configuré");
+      },
+      signOut: async () => {},
+    };
+    return (
+      <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+    );
+  }
+
   React.useEffect(() => {
     let mounted = true;
 

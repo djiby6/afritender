@@ -31,6 +31,11 @@ export default function LoginPage() {
   const [oauthError, setOAuthError] = React.useState<string | null>(null);
 
   const handleSocialSignIn = async (provider: OAuthProvider) => {
+    if (!supabase) {
+      setOAuthError("Supabase non configuré");
+      setOAuthLoading(null);
+      return;
+    }
     setOAuthError(null);
     setOAuthLoading(provider);
     try {
