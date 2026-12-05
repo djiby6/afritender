@@ -1,5 +1,6 @@
 const LOCAL_SESSION_KEY = "afritender_direct_session";
 const USER_DATA_PREFIX = "afritender_workspace_";
+const GUEST_KEY = "afritender_workspace_guest";
 
 export interface OrganizationProfile {
   companyName: string;
@@ -252,83 +253,115 @@ export function getDefaultWorkspaceData(): UserWorkspaceData {
   };
 }
 
+function parseWorkspaceData(parsed: Partial<UserWorkspaceData>): UserWorkspaceData {
+  const defaults = getDefaultWorkspaceData();
+
+  return {
+    profile: (() => {
+      const loaded = { ...defaults.profile, ...(parsed.profile ?? {}) };
+      let currency =
+        typeof loaded.currency === "string" ? loaded.currency : defaults.profile.currency;
+      // Normaliser les valeurs legacy du type "XOF (FCFA)" vers le code "XOF"
+      if (typeof currency === "string" && currency.includes(" ")) {
+        const code = currency.split(" ")[0];
+        if (Object.prototype.hasOwnProperty.call(CURRENCY_LABELS, code)) {
+          currency = code as Currency;
+        }
+      }
+      if (
+        typeof currency !== "string" ||
+        !Object.prototype.hasOwnProperty.call(CURRENCY_LABELS, currency)
+      ) {
+        currency = defaults.profile.currency;
+      }
+      return { ...loaded, currency: currency as Currency };
+    })(),
+    checklist:
+      Array.isArray(parsed.checklist) && parsed.checklist.length > 0
+        ? parsed.checklist
+        : defaults.checklist,
+    analyses: Array.isArray(parsed.analyses)
+      ? parsed.analyses.map((a) => ({
+          ...a,
+          verdict:
+            a.verdict ??
+            (a.fitScore >= 75
+              ? "GO"
+              : a.fitScore >= 50
+              ? "GO SOUS RÉSERVE"
+              : "NO-GO"),
+          eliminatoryClauses: Array.isArray(a.eliminatoryClauses)
+            ? a.eliminatoryClauses
+            : [],
+          financialRequirements: Array.isArray(a.financialRequirements)
+            ? a.financialRequirements
+            : [],
+          recommendations: Array.isArray(a.recommendations)
+            ? a.recommendations
+            : [],
+          sourceText: typeof a.sourceText === "string" ? a.sourceText : undefined,
+          notes: typeof a.notes === "string" ? a.notes : undefined,
+          scoreBreakdown: Array.isArray(a.scoreBreakdown)
+            ? a.scoreBreakdown
+            : undefined,
+        }))
+      : [],
+    plan:
+      typeof parsed.plan === "string" &&
+      (parsed.plan === "free" || parsed.plan === "pro" || parsed.plan === "cabinet")
+        ? parsed.plan
+        : defaults.plan,
+    monthlyAnalysisCount:
+      typeof parsed.monthlyAnalysisCount === "object" &&
+      parsed.monthlyAnalysisCount !== null &&
+      !Array.isArray(parsed.monthlyAnalysisCount)
+        ? parsed.monthlyAnalysisCount
+        : defaults.monthlyAnalysisCount,
+  };
+}
+
+function tryParseWorkspaceKey(key: string): UserWorkspaceData | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    return parseWorkspaceData(JSON.parse(raw) as Partial<UserWorkspaceData>);
+  } catch {
+    return null;
+  }
+}
+
 export function loadUserWorkspace(email?: string | null): UserWorkspaceData {
   const targetEmail = (email ?? getActiveSessionEmail())?.trim().toLowerCase();
-  if (!targetEmail || typeof window === "undefined") {
-    return getDefaultWorkspaceData();
-  }
+  if (typeof window === "undefined") return getDefaultWorkspaceData();
 
-  try {
-    const raw = window.localStorage.getItem(getWorkspaceKey(targetEmail));
-    if (!raw) return getDefaultWorkspaceData();
-    const parsed = JSON.parse(raw) as Partial<UserWorkspaceData>;
-    const defaults = getDefaultWorkspaceData();
-
-    return {
-      profile: (() => {
-        const loaded = { ...defaults.profile, ...(parsed.profile ?? {}) };
-        let currency =
-          typeof loaded.currency === "string" ? loaded.currency : defaults.profile.currency;
-        // Normaliser les valeurs legacy du type "XOF (FCFA)" vers le code "XOF"
-        if (typeof currency === "string" && currency.includes(" ")) {
-          const code = currency.split(" ")[0];
-          if (Object.prototype.hasOwnProperty.call(CURRENCY_LABELS, code)) {
-            currency = code as Currency;
-          }
-        }
-        if (
-          typeof currency !== "string" ||
-          !Object.prototype.hasOwnProperty.call(CURRENCY_LABELS, currency)
-        ) {
-          currency = defaults.profile.currency;
-        }
-        return { ...loaded, currency: currency as Currency };
-      })(),
-      checklist:
-        Array.isArray(parsed.checklist) && parsed.checklist.length > 0
-          ? parsed.checklist
-          : defaults.checklist,
-      analyses: Array.isArray(parsed.analyses)
-        ? parsed.analyses.map((a) => ({
-            ...a,
-            verdict:
-              a.verdict ??
-              (a.fitScore >= 75
-                ? "GO"
-                : a.fitScore >= 50
-                ? "GO SOUS RÉSERVE"
-                : "NO-GO"),
-            eliminatoryClauses: Array.isArray(a.eliminatoryClauses)
-              ? a.eliminatoryClauses
-              : [],
-            financialRequirements: Array.isArray(a.financialRequirements)
-              ? a.financialRequirements
-              : [],
-            recommendations: Array.isArray(a.recommendations)
-              ? a.recommendations
-              : [],
-            sourceText: typeof a.sourceText === "string" ? a.sourceText : undefined,
-            notes: typeof a.notes === "string" ? a.notes : undefined,
-            scoreBreakdown: Array.isArray(a.scoreBreakdown)
-              ? a.scoreBreakdown
-              : undefined,
-          }))
-        : [],
-      plan:
-        typeof parsed.plan === "string" &&
-        (parsed.plan === "free" || parsed.plan === "pro" || parsed.plan === "cabinet")
-          ? parsed.plan
-          : defaults.plan,
-      monthlyAnalysisCount:
-        typeof parsed.monthlyAnalysisCount === "object" &&
-        parsed.monthlyAnalysisCount !== null &&
-        !Array.isArray(parsed.monthlyAnalysisCount)
-          ? parsed.monthlyAnalysisCount
-          : defaults.monthlyAnalysisCount,
-    };
-  } catch {
-    return getDefaultWorkspaceData();
+  let data: UserWorkspaceData | null = null;
+  if (targetEmail) {
+    data = tryParseWorkspaceKey(getWorkspaceKey(targetEmail));
   }
+  // Aucun compte / aucune donnée pour ce compte : tomber sur la clé invité
+  // afin de ne pas perdre les analyses faites avant connexion.
+  if (!data) {
+    data = tryParseWorkspaceKey(GUEST_KEY);
+  }
+  if (!data) return getDefaultWorkspaceData();
+
+  // Rattachement invité : si le compte connecté est vide mais qu'une analyse
+  // locale (invitée) existe, on la rattache à l'espace connecté.
+  if (targetEmail && data.analyses.length === 0) {
+    const guest = tryParseWorkspaceKey(GUEST_KEY);
+    if (guest && guest.analyses.length > 0) {
+      data = {
+        ...data,
+        analyses: [...guest.analyses],
+        monthlyAnalysisCount: {
+          ...data.monthlyAnalysisCount,
+          ...guest.monthlyAnalysisCount,
+        },
+      };
+    }
+  }
+  return data;
 }
 
 export function saveUserWorkspace(
@@ -336,10 +369,12 @@ export function saveUserWorkspace(
   email?: string | null
 ): boolean {
   const targetEmail = (email ?? getActiveSessionEmail())?.trim().toLowerCase();
-  if (!targetEmail || typeof window === "undefined") return false;
+  // Pas de compte : on persiste sous la clé invité pour survivre à un rechargement (F5).
+  const key = targetEmail ? getWorkspaceKey(targetEmail) : GUEST_KEY;
+  if (typeof window === "undefined") return false;
 
   try {
-    window.localStorage.setItem(getWorkspaceKey(targetEmail), JSON.stringify(data));
+    window.localStorage.setItem(key, JSON.stringify(data));
     window.dispatchEvent(new Event("afritender-workspace-change"));
     return true;
   } catch {

@@ -713,9 +713,14 @@ export function TenderWorkspace() {
         };
       }
       if (Array.isArray(cloud.checklist)) data.checklist = cloud.checklist;
-      // Ne remplacer les analyses que si le cloud en contient réellement
-      if (Array.isArray(cloud.analyses) && cloud.analyses.length > 0) {
-        data.analyses = cloud.analyses;
+      // Fusionner les analyses locales et cloud par id (sans doublons) au lieu
+      // de remplacer l'historique local par le tableau cloud.
+      if (Array.isArray(cloud.analyses)) {
+        const localIds = new Set(data.analyses.map((a) => a.id));
+        data.analyses = [
+          ...data.analyses,
+          ...cloud.analyses.filter((a) => a.id && !localIds.has(a.id)),
+        ];
       }
       if (
         cloud.monthlyAnalysisCount &&
@@ -772,11 +777,12 @@ export function TenderWorkspace() {
     }
     const toSave = { ...updated, plan: planToSave };
     setWorkspace(toSave);
-    if (userEmail && cloudUser) {
-      saveUserWorkspace(toSave, userEmail);
+    // Persistance locale immédiate (compte authentifié OU invité) afin que
+    // l'historique survive à un rechargement (F5).
+    saveUserWorkspace(toSave, userEmail);
+    // Synchronisation cloud si connecté et configuré.
+    if (cloudConfig.configured && cloudUser) {
       await syncWorkspaceToCloud(cloudUser.id, toSave);
-    } else if (userEmail) {
-      saveUserWorkspace(toSave, userEmail);
     }
   };
 
