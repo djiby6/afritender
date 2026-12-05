@@ -613,18 +613,6 @@ export function TenderWorkspace() {
     }
   };
 
-  const handleLoadHistoryAnalysis = (e: Event) => {
-    const custom = e as CustomEvent;
-    const { analysis } = custom.detail as { analysis: TenderAnalysisRecord };
-    if (!analysis) return;
-    setWorkspace((prev) => {
-      const exists = prev.analyses.some((a) => a.id === analysis.id);
-      if (exists) return prev;
-      return { ...prev, analyses: [analysis, ...prev.analyses] };
-    });
-    setActiveAnalysis(analysis);
-  };
-
   useEffect(() => {
     refreshWorkspace();
 
@@ -728,10 +716,6 @@ export function TenderWorkspace() {
     window.addEventListener("afritender-session-change", onRefreshWorkspace);
     window.addEventListener("afritender-workspace-change", onRefreshWorkspace);
     window.addEventListener("storage", onRefreshWorkspace);
-    window.addEventListener(
-      "afritender-load-history-analysis",
-      handleLoadHistoryAnalysis
-    );
 
     return () => {
       window.removeEventListener(
@@ -743,10 +727,6 @@ export function TenderWorkspace() {
         onRefreshWorkspace
       );
       window.removeEventListener("storage", onRefreshWorkspace);
-      window.removeEventListener(
-        "afritender-load-history-analysis",
-        handleLoadHistoryAnalysis
-      );
       authListener.data.subscription.unsubscribe();
     };
   }, [supabase]);

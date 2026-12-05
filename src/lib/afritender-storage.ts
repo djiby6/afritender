@@ -198,14 +198,21 @@ export function incrementMonthlyAnalysisCount(
   data: UserWorkspaceData
 ): UserWorkspaceData {
   const key = getCurrentMonthKey();
-  // data.analyses contient déjà le nouvel enregistrement, donc
-  // getAnalysesUsedThisMonth retourne déjà le total correct pour le mois.
-  const actualCount = getAnalysesUsedThisMonth(data);
+  const stored =
+    typeof data.monthlyAnalysisCount === "object" &&
+    data.monthlyAnalysisCount !== null &&
+    !Array.isArray(data.monthlyAnalysisCount)
+      ? (data.monthlyAnalysisCount as Record<string, number>)[key] || 0
+      : 0;
+  // Le compteur mensuel est persisté et ne doit JAMAIS diminuer, même si un
+  // dossier est supprimé. On part de la valeur stockée (ou du backfill si
+  // absente) et on n'ajoute que +1 pour l'analyse en cours.
+  const baseCount = stored > 0 ? stored : getAnalysesUsedThisMonth(data);
   return {
     ...data,
     monthlyAnalysisCount: {
       ...data.monthlyAnalysisCount,
-      [key]: actualCount,
+      [key]: baseCount + 1,
     },
   };
 }
@@ -214,9 +221,19 @@ export function getAnalysesUsedThisMonth(
   data: Partial<UserWorkspaceData>
 ): number {
   const key = getCurrentMonthKey();
-  // Source de vérité : compter directement les analyses du mois courant.
-  // createdAt peut être au format ISO "YYYY-MM-DD" ou français "D/M/YYYY"
-  // (toLocaleDateString("fr-FR")), donc on extrait l'année/mois de façon robuste.
+  const stored =
+    typeof data.monthlyAnalysisCount === "object" &&
+    data.monthlyAnalysisCount !== null &&
+    !Array.isArray(data.monthlyAnalysisCount)
+      ? (data.monthlyAnalysisCount as Record<string, number>)[key] || 0
+      : 0;
+  if (stored > 0) {
+    // Source de vérité : le compteur mensuel persiste et ne diminue pas
+    // quand un dossier est supprimé.
+    return stored;
+  }
+  // Backfill : première utilisation, pas encore de compteur stocké.
+  // On compte les analyses existantes du mois courant pour initialiser.
   const analyses = Array.isArray(data.analyses) ? data.analyses : [];
   return analyses.filter((a) => extractYearMonth(a.createdAt) === key).length;
 }
@@ -232,7 +249,11 @@ function backfillMonthlyAnalysisCount(
       ? { ...(data.monthlyAnalysisCount as Record<string, number>) }
       : {};
 
-  // Toujours recalculer depuis les analyses pour garantir la cohérence.
+  // Déjà stocké : on ne recalcule pas depuis les analyses (éviterait de
+  // diminuer le compteur après suppression de dossiers).
+  if (existing[key] && existing[key] > 0) return existing;
+
+  // Backfill : première utilisation, pas encore de compteur stocké.
   const analyses = Array.isArray(data.analyses) ? data.analyses : [];
   const countThisMonth = analyses.filter(
     (a) => extractYearMonth(a.createdAt) === key
