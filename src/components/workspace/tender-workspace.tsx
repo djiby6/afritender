@@ -561,12 +561,13 @@ export function TenderWorkspace() {
 
   const supabase = React.useMemo(() => createClient(), []);
 
-  const refreshWorkspace = () => {
+  const refreshWorkspace = (forcedEmail?: string | null) => {
     // Pour les utilisateurs connectés via Supabase, getActiveSessionEmail()
     // retourne null (la clé afritender_direct_session n'est renseignée qu'en
-    // mode hors cloud). On utilise donc cloudUser.email comme source de
-    // vérité pour lire/ecrire sous la bonne clé localStorage.
-    const email = cloudUser?.email ?? getActiveSessionEmail();
+    // mode hors cloud). On utilise donc cloudUser.email (ou l'email forcé
+    // passé en argument pour contourner l'état React pas encore flushé) comme
+    // source de vérité pour lire/ecrire sous la bonne clé localStorage.
+    const email = forcedEmail ?? cloudUser?.email ?? getActiveSessionEmail();
     setUserEmail(email);
     const loaded = loadUserWorkspace(email);
     setWorkspace(loaded);
@@ -625,9 +626,10 @@ export function TenderWorkspace() {
     const initCloud = async () => {
       const user = await getCurrentUser();
       setCloudUser(user);
-      // Recharger le workspace avec la bonne clé email dès que cloudUser est connu
-      // (getActiveSessionEmail() est null pour les utilisateurs Supabase).
-      refreshWorkspace();
+      // Recharger le workspace avec la bonne clé email dès que cloudUser est connu.
+      // On passe user.email directement (état React pas encore flushé après
+      // setCloudUser) pour éviter de lire la clé invité vide.
+      refreshWorkspace(user?.email ?? undefined);
       if (user && config.configured) {
         setCloudSyncStatus("Connecté via Supabase");
         await loadWorkspaceFromCloudAuthoritative(user.email, user.id);
@@ -690,18 +692,25 @@ export function TenderWorkspace() {
       }
     );
 
-    window.addEventListener("afritender-session-change", refreshWorkspace);
-    window.addEventListener("afritender-workspace-change", refreshWorkspace);
-    window.addEventListener("storage", refreshWorkspace);
+    const onRefreshWorkspace = () => refreshWorkspace();
+    window.addEventListener("afritender-session-change", onRefreshWorkspace);
+    window.addEventListener("afritender-workspace-change", onRefreshWorkspace);
+    window.addEventListener("storage", onRefreshWorkspace);
     window.addEventListener(
       "afritender-load-history-analysis",
       handleLoadHistoryAnalysis
     );
 
     return () => {
-      window.removeEventListener("afritender-session-change", refreshWorkspace);
-      window.removeEventListener("afritender-workspace-change", refreshWorkspace);
-      window.removeEventListener("storage", refreshWorkspace);
+      window.removeEventListener(
+        "afritender-session-change",
+        onRefreshWorkspace
+      );
+      window.removeEventListener(
+        "afritender-workspace-change",
+        onRefreshWorkspace
+      );
+      window.removeEventListener("storage", onRefreshWorkspace);
       window.removeEventListener(
         "afritender-load-history-analysis",
         handleLoadHistoryAnalysis

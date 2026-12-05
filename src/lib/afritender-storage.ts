@@ -234,11 +234,10 @@ export function getAnalysesUsedThisMonth(
 
   // Fallback : compter les analyses crées ce mois si le compteur est vide
   // (permet de récupérer après une perte du compteur mensuel).
+  // createdAt peut être au format ISO "YYYY-MM-DD" ou français "DD/MM/YYYY"
+  // (toLocaleDateString("fr-FR")), donc on extrait l'année/mois de façon robuste.
   const analyses = Array.isArray(data.analyses) ? data.analyses : [];
-  return analyses.filter((a) => {
-    const created = a.createdAt || "";
-    return created.startsWith(key);
-  }).length;
+  return analyses.filter((a) => extractYearMonth(a.createdAt) === key).length;
 }
 
 function backfillMonthlyAnalysisCount(
@@ -255,15 +254,29 @@ function backfillMonthlyAnalysisCount(
   if (existing[key] && existing[key] > 0) return existing;
 
   const analyses = Array.isArray(data.analyses) ? data.analyses : [];
-  const countThisMonth = analyses.filter((a) => {
-    const created = a.createdAt || "";
-    return created.startsWith(key);
-  }).length;
+  const countThisMonth = analyses.filter(
+    (a) => extractYearMonth(a.createdAt) === key
+  ).length;
 
   if (countThisMonth > 0) {
     return { ...existing, [key]: countThisMonth };
   }
   return existing;
+}
+
+/**
+ * Extrait "YYYY-MM" depuis une date au format ISO "YYYY-MM-DD" ou français
+ * "DD/MM/YYYY" (toLocaleDateString("fr-FR")). Retourne null si inparseable.
+ */
+function extractYearMonth(createdAt: string): string | null {
+  if (!createdAt) return null;
+  // ISO : 2026-12-05
+  const iso = createdAt.match(/^(\d{4})-(\d{2})/);
+  if (iso) return `${iso[1]}-${iso[2]}`;
+  // Français : 05/12/2026
+  const fr = createdAt.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (fr) return `${fr[3]}-${fr[2]}`;
+  return null;
 }
 
 export function getActiveSessionEmail(): string | null {
