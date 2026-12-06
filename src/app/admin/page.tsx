@@ -92,6 +92,9 @@ export default function AdminPage() {
     try {
       const { error } = await supabase.auth.signInWithOtp({
         email: ADMIN_EMAIL,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=/admin`,
+        },
       });
       if (error) throw error;
       setConnectMessage(`Lien de connexion envoyé à ${ADMIN_EMAIL}`);
