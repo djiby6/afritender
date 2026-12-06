@@ -908,8 +908,15 @@ export function TenderWorkspace() {
       return;
     }
     // Synchronisation cloud si connecté et configuré.
+    // Le compteur mensuel (monthlyAnalysisCount) est délibérément exclu de la
+    // charge utile client : il est la source de vérité côté serveur via
+    // POST /api/workspace/usage. L'inclure ici réinitialiserait le compteur
+    // serveur à chaque suppression d'un dossier, édition ou enregistrement
+    // de profil (dernière écriture côté client gagne).
     if (cloudConfig.configured && cloudUser) {
-      const cloudResult = await syncWorkspaceToCloud(cloudUser.id, toSave);
+      const cloudPayload: Partial<UserWorkspaceData> = { ...toSave };
+      delete cloudPayload.monthlyAnalysisCount;
+      const cloudResult = await syncWorkspaceToCloud(cloudUser.id, cloudPayload);
       if (!cloudResult.ok) {
         const msg = `Échec de la synchronisation cloud : ${cloudResult.error || "inconnue"}`;
         setPersistError(msg);
@@ -1488,14 +1495,55 @@ export function TenderWorkspace() {
         sourceText,
       };
 
-      const updated = incrementMonthlyAnalysisCount({
-        ...workspace,
+      // Le compteur est incrémenté sur l'espace courant (sans l'enregistrement
+      // en cours pour éviter le double comptage à la toute première analyse),
+      // puis le nouveau dossier est ajouté en tête de liste.
+      const counted = incrementMonthlyAnalysisCount(workspace);
+      const updated: UserWorkspaceData = {
+        ...counted,
         analyses: [newRecord, ...workspace.analyses],
-      });
+      };
 
       setActiveAnalysis(newRecord);
       await persistWorkspace(updated);
+      // Mise à jour immédiate de l'interface avant la réponse serveur.
       setSubscription((prev) => (prev ? { ...prev, usage: prev.usage + 1 } : prev));
+      // Source de vérité : incrémentation côté serveur, indépendante de
+      // l'état client (cloudUser / localStorage). Réconciliation de l'affichage.
+      try {
+        const targetEmail = cloudUser?.email ?? userEmail ?? getActiveSessionEmail();
+        if (targetEmail) {
+          const incRes = await fetch(
+            `/api/workspace/usage?email=${encodeURIComponent(targetEmail)}`,
+            { method: "POST", cache: "no-store" }
+          );
+          if (incRes.ok) {
+            const incData = await incRes.json();
+            const validPlan =
+              incData.plan === "free" ||
+              incData.plan === "pro" ||
+              incData.plan === "cabinet"
+                ? incData.plan
+                : "free";
+            setSubscription((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                plan: validPlan,
+                usage: typeof incData.usage === "number" ? incData.usage : prev.usage,
+                limit:
+                  validPlan === "cabinet"
+                    ? Infinity
+                    : typeof incData.limit === "number"
+                    ? incData.limit
+                    : prev.limit,
+              };
+            });
+          }
+        }
+      } catch {
+        // L'optimiste (+1) est conservé en cas d'échec serveur.
+      }
     } finally {
       setAnalyzing(false);
     }
