@@ -1443,11 +1443,18 @@ export function TenderWorkspace() {
   const handleRunAnalysis = async (e: React.FormEvent) => {
     e.preventDefault();
     const sourceText = tenderText.trim();
-    if (!sourceText) return;
+    if (!sourceText || analyzing) return;
 
     const used = subscription?.usage ?? 0;
-    const limit = subscription?.limit ?? 5;
-    if (!canRunAnalysis(workspace) || used >= limit) {
+    const limit =
+      subscription?.limit ??
+      (subscription?.plan === "cabinet"
+        ? Infinity
+        : subscription?.plan === "pro"
+          ? 50
+          : 5);
+
+    if (!canRunAnalysis(workspace) || (Number.isFinite(limit) && used >= limit)) {
       setQuotaNotice(
         `Quota mensuel atteint (${used} / ${limit} analyses utilisées). Passez au plan Cabinet pour des analyses illimitées.`
       );
@@ -1455,29 +1462,8 @@ export function TenderWorkspace() {
     }
 
     setQuotaNotice(null);
-
-    // Éviter un doublon exact consécutif (même titre et même score)
-    const lastAnalysis = workspace.analyses[0];
-    if (
-      lastAnalysis &&
-      lastAnalysis.title ===
-        (sourceText.match(/^Objet\s*:\s*(.+)/im)?.[1]?.trim() ||
-          sourceText.split("\n")[0]?.trim() ||
-          "") &&
-      lastAnalysis.fitScore ===
-        evaluateTenderLocally(
-          sourceText,
-          workspace.profile,
-          workspace.checklist.filter((i) => i.completed).length,
-          workspace.checklist.length,
-          isUnreadablePdf
-        ).fitScore
-    ) {
-      setActiveAnalysis(lastAnalysis);
-      return;
-    }
-
     setAnalyzing(true);
+
     try {
       const completedCount = workspace.checklist.filter((i) => i.completed).length;
       const evaluated = evaluateTenderLocally(
@@ -1488,6 +1474,17 @@ export function TenderWorkspace() {
         isUnreadablePdf
       );
 
+      // Éviter un doublon exact consécutif (même titre et même score)
+      const lastAnalysis = workspace.analyses[0];
+      if (
+        lastAnalysis &&
+        lastAnalysis.title === evaluated.title &&
+        lastAnalysis.fitScore === evaluated.fitScore
+      ) {
+        setActiveAnalysis(lastAnalysis);
+        return;
+      }
+
       const newRecord: TenderAnalysisRecord = {
         ...evaluated,
         id: `ao-${Date.now()}`,
@@ -1495,26 +1492,37 @@ export function TenderWorkspace() {
         sourceText,
       };
 
-      // Le compteur est incrémenté sur l'espace courant (sans l'enregistrement
-      // en cours pour éviter le double comptage à la toute première analyse),
-      // puis le nouveau dossier est ajouté en tête de liste.
-      const counted = incrementMonthlyAnalysisCount(workspace);
-      const updated: UserWorkspaceData = {
-        ...counted,
-        analyses: [newRecord, ...workspace.analyses],
-      };
-
+      // Mise à jour immédiate de l'analyse active et de la liste des dossiers
       setActiveAnalysis(newRecord);
+      setWorkspace((prev) => ({
+        ...prev,
+        analyses: [newRecord, ...prev.analyses],
+      }));
 
-      // 1. Incrémentation côté serveur en PREMIER (source de vérité).
-      //    Ainsi, quand WorkspaceHeader rechargera via l'événement
-      //    afritender-workspace-change (déclenché par persistWorkspace ci-dessous),
-      //    il lira la valeur déjà mise à jour depuis Supabase.
+      // Mise à jour optimiste immédiate du compteur à l'écran
+      const optimisticUsage = used + 1;
+      setSubscription((prev) =>
+        prev
+          ? { ...prev, usage: optimisticUsage, loading: false }
+          : {
+              plan: "free",
+              usage: optimisticUsage,
+              limit,
+              loading: false,
+            }
+      );
+
       let serverUsage: number | null = null;
       let serverLimit: number | null = null;
       let serverPlan: "free" | "pro" | "cabinet" | null = null;
+
       try {
-        const targetEmail = cloudUser?.email ?? userEmail ?? getActiveSessionEmail();
+        const targetEmail = (
+          cloudUser?.email ||
+          userEmail ||
+          getActiveSessionEmail() ||
+          ""
+        ).trim();
         if (targetEmail) {
           const incRes = await fetch(
             `/api/workspace/usage?email=${encodeURIComponent(targetEmail)}`,
@@ -1522,7 +1530,7 @@ export function TenderWorkspace() {
           );
           if (incRes.ok) {
             const incData = await incRes.json();
-            const validPlan =
+            serverPlan =
               incData.plan === "free" ||
               incData.plan === "pro" ||
               incData.plan === "cabinet"
@@ -1530,45 +1538,58 @@ export function TenderWorkspace() {
                 : "free";
             serverUsage = typeof incData.usage === "number" ? incData.usage : null;
             serverLimit = typeof incData.limit === "number" ? incData.limit : null;
-            serverPlan = validPlan;
-
-            // Notifie immédiatement WorkspaceHeader du nouveau compteur
-            // (évite d'attendre le rechargement complet via persistWorkspace).
-            window.dispatchEvent(
-              new CustomEvent("afritender-workspace-change", {
-                detail: {
-                  usage: serverUsage,
-                  limit: serverLimit,
-                  plan: serverPlan,
-                  email: targetEmail,
-                },
-              })
-            );
           }
         }
       } catch {
-        // L'optimiste (+1) sera conservé en cas d'échec serveur.
+        // Garde l'optimiste en cas d'erreur réseau temporaire
       }
 
-      // 2. Persistance locale (déclenche afritender-workspace-change ->
-      //    WorkspaceHeader.reloadData() lit la bonne valeur depuis l'API).
-      await persistWorkspace(updated);
+      const finalUsage = serverUsage !== null ? serverUsage : optimisticUsage;
+      const finalLimit =
+        serverLimit !== null
+          ? serverLimit === Infinity
+            ? Infinity
+            : serverLimit
+          : limit;
+      const finalPlan = serverPlan ?? subscription?.plan ?? "free";
 
-      // 3. Mise à jour de l'état local (valeur serveur si disponible, sinon optimiste).
-      setSubscription((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          plan: serverPlan ?? prev.plan,
-          usage: serverUsage !== null ? serverUsage : prev.usage + 1,
-          limit:
-            serverLimit !== null
-              ? serverLimit === Infinity
-                ? Infinity
-                : serverLimit
-              : prev.limit,
-        };
-      });
+      setSubscription((prev) =>
+        prev
+          ? {
+              ...prev,
+              plan: finalPlan,
+              usage: finalUsage,
+              limit: finalLimit,
+              loading: false,
+            }
+          : {
+              plan: finalPlan,
+              usage: finalUsage,
+              limit: finalLimit,
+              loading: false,
+            }
+      );
+
+      // On n'appelle pas incrementMonthlyAnalysisCount ici pour éviter le double comptage
+      // avec /api/workspace/usage ; on sauvegarde la nouvelle analyse dans l'historique.
+      const updated: UserWorkspaceData = {
+        ...workspace,
+        analyses: [newRecord, ...workspace.analyses],
+      };
+
+      await persistWorkspace(updated);
+      setActiveAnalysis(newRecord);
+
+      window.dispatchEvent(
+        new CustomEvent("afritender-workspace-change", {
+          detail: {
+            usage: finalUsage,
+            limit: finalLimit,
+            plan: finalPlan,
+            email: cloudUser?.email ?? userEmail ?? getActiveSessionEmail() ?? undefined,
+          },
+        })
+      );
     } finally {
       setAnalyzing(false);
     }
