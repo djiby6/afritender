@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useAuth } from "@/contexts/auth-context";
 import { Link } from "@/components/ui/link";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -283,12 +284,14 @@ export default function Home() {
             </div>
             <div className="min-w-0">
               <div className="relative rounded-2xl overflow-hidden border border-slate-800/80 shadow-2xl bg-gradient-to-br from-emerald-900/20 via-slate-900 to-amber-900/20">
-                <img
-                  src="/images/hero-tenders.png.png"
+                <Image
+                  src="/images/hero-tenders.png"
                   alt="Appels d'offres publics et bailleurs en Afrique"
+                  width={1200}
+                  height={675}
                   className="w-full h-auto object-cover block max-h-[400px] sm:max-h-[500px] lg:max-h-[600px]"
                   loading="lazy"
-                  decoding="async"
+                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                 />
                 <div className="absolute inset-0 bg-gradient-to-r from-emerald-900/10 via-transparent to-amber-900/10 pointer-events-none"></div>
               </div>
