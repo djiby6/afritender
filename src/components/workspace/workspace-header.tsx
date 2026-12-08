@@ -60,44 +60,21 @@ export function WorkspaceHeader({ onAccountClick, onViewOffersClick }: Workspace
     setVerdict(active?.verdict ?? "En attente d'analyse");
   };
 
-  useEffect(() => {
-    const init = async () => {
-      if (!isSupabaseConfigured) {
-        setCloudConfig({ configured: false });
-        setCloudSyncStatus("Mode local (sauvegarde navigateur)");
-        setSubscription({ plan: "free", usage: 0, limit: FREE_MONTHLY_LIMIT, loading: false });
-        const ws = loadUserWorkspace();
-        setCompletedCount(ws.checklist.filter((c: any) => c.done).length);
-        setChecklistLength(ws.checklist.length);
-        setScoreFromWorkspace(ws);
-        return;
-      }
-
+  const reloadData = async (email: string) => {
+    if (isSupabaseConfigured) {
       const config = getCloudConfig();
       setCloudConfig(config);
 
-      // Retry pour getCurrentUser() : la session Supabase peut mettre du
-      // temps à être restaurée (F5). On retente jusqu'à 15 fois.
-      let cu = await getCurrentUser();
-      let retries = 0;
-      while (!cu && config.configured && retries < 15) {
-        await new Promise((resolve) => setTimeout(resolve, 800));
-        cu = await getCurrentUser();
-        retries++;
+      let cu = cloudUser;
+      if (!cu && config.configured) {
+        let retries = 0;
+        while (!cu && retries < 15) {
+          cu = await getCurrentUser();
+          retries++;
+          if (!cu) await new Promise((resolve) => setTimeout(resolve, 800));
+        }
       }
       setCloudUser(cu || null);
-
-      const email = cu?.email || getActiveSessionEmail() || (session?.user?.email as string | undefined);
-
-      if (!email) {
-        setCloudSyncStatus(config.configured ? "Mode local (sauvegarde navigateur)" : null);
-        setSubscription({ plan: "free", usage: 0, limit: FREE_MONTHLY_LIMIT, loading: false });
-        const ws = loadUserWorkspace();
-        setCompletedCount(ws.checklist.filter((c: any) => c.done).length);
-        setChecklistLength(ws.checklist.length);
-        setScoreFromWorkspace(ws);
-        return;
-      }
 
       if (config.configured && cu) {
         setCloudSyncStatus("Connecté via Supabase");
@@ -114,8 +91,6 @@ export function WorkspaceHeader({ onAccountClick, onViewOffersClick }: Workspace
         setChecklistLength(ws.checklist.length);
         setScoreFromWorkspace(ws);
       } else if (getActiveSessionEmail()) {
-        // Session localStorage présente mais pas de session Supabase Auth :
-        // récupérer le forfait depuis le serveur par e-mail.
         try {
           const planRes = await fetch(`/api/workspace/plan?email=${encodeURIComponent(getActiveSessionEmail()!)}`);
           const planData = await planRes.json();
@@ -135,9 +110,69 @@ export function WorkspaceHeader({ onAccountClick, onViewOffersClick }: Workspace
         setChecklistLength(ws.checklist.length);
         setScoreFromWorkspace(ws);
       }
+    } else {
+      setCloudConfig({ configured: false });
+      setCloudSyncStatus("Mode local (sauvegarde navigateur)");
+      setSubscription({ plan: "free", usage: 0, limit: FREE_MONTHLY_LIMIT, loading: false });
+      const ws = loadUserWorkspace();
+      setCompletedCount(ws.checklist.filter((c: any) => c.done).length);
+      setChecklistLength(ws.checklist.length);
+      setScoreFromWorkspace(ws);
+    }
+  };
+
+  useEffect(() => {
+    const init = async () => {
+      const email = cloudUser?.email || getActiveSessionEmail() || (session?.user?.email as string | undefined);
+      if (!email) {
+        setCloudSyncStatus(isSupabaseConfigured ? "Mode local (sauvegarde navigateur)" : null);
+        setSubscription({ plan: "free", usage: 0, limit: FREE_MONTHLY_LIMIT, loading: false });
+        const ws = loadUserWorkspace();
+        setCompletedCount(ws.checklist.filter((c: any) => c.done).length);
+        setChecklistLength(ws.checklist.length);
+        setScoreFromWorkspace(ws);
+        return;
+      }
+      await reloadData(email);
     };
     init();
   }, [isSupabaseConfigured, user, session]);
+
+  // Écouter les changements d'espace de travail (ex: nouvelle analyse lancée
+  // depuis TenderWorkspace) pour recharger le compteur depuis Supabase.
+  useEffect(() => {
+    const handleWorkspaceChange = () => {
+      const email = cloudUser?.email || getActiveSessionEmail() || (session?.user?.email as string | undefined);
+      if (email) {
+        reloadData(email);
+      }
+    };
+
+    const handleSessionChange = () => {
+      const email = cloudUser?.email || getActiveSessionEmail() || (session?.user?.email as string | undefined);
+      if (email) {
+        reloadData(email);
+      } else {
+        setSubscription({ plan: "free", usage: 0, limit: FREE_MONTHLY_LIMIT, loading: false });
+        setCloudUser(null);
+        setCloudSyncStatus(null);
+        setCompletedCount(0);
+        setChecklistLength(0);
+        setFitScore(0);
+        setVerdict("En attente d'analyse");
+      }
+    };
+
+    window.addEventListener("afritender-workspace-change", handleWorkspaceChange);
+    window.addEventListener("afritender-session-change", handleSessionChange);
+    window.addEventListener("storage", handleSessionChange);
+
+    return () => {
+      window.removeEventListener("afritender-workspace-change", handleWorkspaceChange);
+      window.removeEventListener("afritender-session-change", handleSessionChange);
+      window.removeEventListener("storage", handleSessionChange);
+    };
+  }, [cloudUser, session]);
 
   const email = cloudUser?.email || (session?.user?.email as string | undefined) || getActiveSessionEmail();
   const isAdmin = email === "marketingdj12@gmail.com";
