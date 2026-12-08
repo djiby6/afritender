@@ -32,6 +32,11 @@ export default function Home() {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [authModalOpen, setAuthModalOpen] = React.useState(false);
   const [authModalMode, setAuthModalMode] = React.useState<"login" | "signup">("login");
+  const workspaceRef = React.useRef<HTMLDivElement>(null);
+
+  const scrollToWorkspace = () => {
+    workspaceRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
 
   const stats = [
     { label: "Dossiers qualifiés", value: "+ 40 %" },
@@ -270,7 +275,7 @@ export default function Home() {
                 (XOF, MAD, EUR, USD).
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Button size="lg" className="w-full sm:w-auto bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/25 whitespace-nowrap shrink-0">
+                <Button size="lg" onClick={scrollToWorkspace} className="w-full sm:w-auto bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/25 whitespace-nowrap shrink-0">
                   Commencer une analyse
                   <ArrowUp className="ml-2 h-4 w-4" />
                 </Button>
@@ -495,7 +500,7 @@ export default function Home() {
       </section>
 
       {/* Workspace / CTA */}
-      <section className="mx-auto my-16 max-w-7xl px-4 space-y-6 border-t border-slate-200 bg-white overflow-hidden">
+      <section ref={workspaceRef} className="mx-auto my-16 max-w-7xl px-4 space-y-6 border-t border-slate-200 bg-white overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center gap-6 mb-8 min-w-0">
           <div className="flex-1 min-w-0">
             <h2 className="text-2xl md:text-3xl font-bold mb-3 break-words">
