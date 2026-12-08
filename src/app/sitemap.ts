@@ -1,6 +1,6 @@
 import { MetadataRoute } from "next";
 
-const baseUrl = "https://afritender.app";
+const baseUrl = "https://www.afritender.app";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [

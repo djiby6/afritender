@@ -37,7 +37,10 @@ export const metadata: Metadata = {
     address: false,
     telephone: false,
   },
-  metadataBase: new URL("https://afritender.example.com"),
+  alternates: {
+    canonical: "https://www.afritender.app/",
+  },
+  metadataBase: new URL("https://www.afritender.app"),
   openGraph: {
     title: "AfriTender - L'intelligence des appels d'offres en Afrique",
     description:
