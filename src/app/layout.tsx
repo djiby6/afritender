@@ -96,7 +96,7 @@ export default function RootLayout({ children }: React.PropsWithChildren) {
       suppressHydrationWarning
     >
       <body
-        className="min-h-full flex flex-col"
+        className="min-h-full flex flex-col overflow-x-hidden max-w-[100vw]"
         suppressHydrationWarning
       >
         <link rel="manifest" href="/site.webmanifest" />

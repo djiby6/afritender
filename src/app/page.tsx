@@ -22,10 +22,13 @@ import {
   CreditCard,
   AlertCircle,
   CheckCircle2,
+  Menu,
+  X,
 } from "lucide-react";
 
 export default function Home() {
   const { session, isSupabaseConfigured } = useAuth();
+  const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
 
   const stats = [
     { label: "Dossiers qualifiés", value: "+ 40 %" },
@@ -145,32 +148,40 @@ export default function Home() {
     <div className="min-h-screen bg-slate-50 text-slate-900">
       {/* Header */}
       <header className="bg-slate-900 text-white shadow-sm sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 overflow-hidden">
           <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-4">
+            {/* Left: Logo + tagline */}
+            <div className="flex items-center gap-3 shrink-0">
               <img
                 src="/images/afritender-logo.png.png"
                 alt="Logo AfriTender"
-                className="h-12 sm:h-14 w-auto object-contain shrink-0 drop-shadow-[0_4px_12px_rgba(4,120,87,0.25)]"
+                className="h-10 sm:h-12 w-auto object-contain shrink-0 drop-shadow-[0_4px_12px_rgba(4,120,87,0.25)]"
               />
-              <div>
-                <p className="text-xs text-emerald-200 font-medium leading-tight">
+              <div className="hidden sm:block">
+                <p className="text-xs text-emerald-200 font-medium leading-tight whitespace-nowrap">
                   L’intelligence des appels d’offres en Afrique
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-4">
-              <Badge variant="outline" className="text-xs text-white border-slate-600">
+
+            {/* Center/Right desktop: nav items (hidden on mobile) */}
+            <div className="hidden md:flex items-center gap-4 shrink-0">
+              <Badge variant="outline" className="text-xs text-white border-slate-600 whitespace-nowrap">
                 <Clock className="mr-1.5 h-3 w-3" /> V1 - Bêta
               </Badge>
-              <div className="text-sm text-slate-300">PME Afrique • DAO / RFP</div>
+              <div className="text-sm text-slate-300 whitespace-nowrap">
+                PME Afrique • DAO / RFP
+              </div>
               {isSupabaseConfigured && (
-                <div className="flex items-center gap-3">
-                  <AuthButton />
+                <div className="flex items-center gap-2 shrink-0">
+                  <AuthButton
+                    className="hidden sm:flex"
+                    buttonClassName="px-2.5 py-1.5 text-xs sm:px-4 sm:py-2 sm:text-sm whitespace-nowrap shrink-0"
+                  />
                   {session?.user?.email === "marketingdj12@gmail.com" && (
                     <a
                       href="/admin"
-                      className="text-xs text-emerald-400 hover:text-emerald-300 underline underline-offset-2 font-medium"
+                      className="text-xs sm:text-sm whitespace-nowrap text-emerald-400 hover:text-emerald-300 underline underline-offset-2 font-medium shrink-0"
                     >
                       Admin
                     </a>
@@ -178,51 +189,114 @@ export default function Home() {
                 </div>
               )}
             </div>
+
+            {/* Right mobile: compact auth + burger */}
+            <div className="flex items-center gap-2 shrink-0">
+              {isSupabaseConfigured ? (
+                <AuthButton
+                  className="md:hidden flex"
+                  buttonClassName="px-2.5 py-1.5 text-xs whitespace-nowrap shrink-0"
+                />
+              ) : null}
+              <button
+                type="button"
+                className="md:hidden p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg shrink-0"
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                aria-label="Ouvrir le menu"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+            </div>
           </div>
         </div>
+
+        {/* Mobile drawer */}
+        {mobileMenuOpen && isSupabaseConfigured && (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/95 backdrop-blur-sm flex flex-col"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setMobileMenuOpen(false);
+            }}
+          >
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-16">
+              <button
+                type="button"
+                className="text-slate-300 hover:text-white"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Fermer le menu"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex-1 flex flex-col justify-center py-8">
+              <Badge
+                variant="outline"
+                className="text-xs text-white border-slate-600 mb-4 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <Clock className="h-3 w-3" /> V1 - Bêta
+              </Badge>
+              <div className="text-sm text-slate-300 whitespace-nowrap mb-6 shrink-0">
+                PME Afrique • DAO / RFP
+              </div>
+              <AuthButton
+                className="w-full sm:w-auto flex-col sm:flex-row gap-2 sm:gap-3"
+                buttonClassName="w-full sm:w-auto px-2.5 py-1.5 text-xs sm:px-4 sm:py-2 sm:text-sm whitespace-nowrap shrink-0"
+              />
+              {session?.user?.email === "marketingdj12@gmail.com" && (
+                <a
+                  href="/admin"
+                  className="mt-4 sm:mt-0 text-xs sm:text-sm whitespace-nowrap text-emerald-400 hover:text-emerald-300 underline underline-offset-2 font-medium shrink-0"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  Admin
+                </a>
+              )}
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Hero */}
-      <section className="mx-auto my-10 max-w-7xl px-4 py-12">
-        <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 rounded-2xl p-6 md:p-10 text-white shadow-xl">
+      <section className="mx-auto my-10 max-w-7xl px-4 py-12 overflow-hidden">
+        <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 rounded-2xl p-6 md:p-10 text-white shadow-xl min-w-0">
           <div className="grid md:grid-cols-2 gap-8 md:gap-12 items-center">
-            <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium mb-6">
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium mb-6 whitespace-nowrap shrink-0">
                 <span className="relative flex h-2 w-2">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                 </span>
                 Plateforme en ligne
               </div>
-              <h1 className="text-3xl md:text-5xl font-bold leading-tight mb-6">
+              <h1 className="text-3xl md:text-5xl font-bold leading-tight mb-6 break-words">
                 Qualifiez et préparez vos réponses aux appels d’offres en Afrique
               </h1>
-              <p className="text-slate-300 text-lg mb-8 max-w-xl leading-relaxed">
+              <p className="text-slate-300 text-lg mb-8 max-w-xl leading-relaxed break-words">
                 AfriTender aide les PME à évaluer rapidement leur éligibilité aux
                 marchés publics et bailleurs. Score Go / No-GO, check-lists de
                 soumission, clauses éliminatoires et gestion multi-devises
                 (XOF, MAD, EUR, USD).
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Button size="lg" className="w-full sm:w-auto bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/25">
+                <Button size="lg" className="w-full sm:w-auto bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/25 whitespace-nowrap shrink-0">
                   Commencer une analyse
                   <ArrowUp className="ml-2 h-4 w-4" />
                 </Button>
-                <Link href="#" className="w-full sm:w-auto text-center">
-                  <button className="w-full inline-flex items-center justify-center rounded-md font-medium transition-colors hover:bg-slate-800 bg-slate-800/50 border border-slate-700 text-slate-200 h-11 px-6">
+                <Link href="#" className="w-full sm:w-auto text-center whitespace-nowrap shrink-0">
+                  <button className="w-full inline-flex items-center justify-center rounded-md font-medium transition-colors hover:bg-slate-800 bg-slate-800/50 border border-slate-700 text-slate-200 h-11 px-6 whitespace-nowrap shrink-0">
                     Voir comment ça marche <ChevronRight className="ml-2 h-4 w-4" />
                   </button>
                 </Link>
               </div>
             </div>
-            <div className="hidden md:block">
+            <div className="hidden sm:block min-w-0">
               <div className="relative">
                 <div className="absolute inset-0 bg-slate-800/40 rounded-2xl blur-[80px]"></div>
-                <div className="relative grid grid-cols-2 gap-4 p-1 bg-slate-700/30 rounded-xl border border-slate-600/50">
+                <div className="relative grid grid-cols-2 gap-4 p-1 bg-slate-700/30 rounded-xl border border-slate-600/50 min-w-0">
                   {stats.map((s) => (
-                    <div key={s.label} className="p-3 rounded-lg bg-white/5 text-center">
-                      <div className="text-xl font-bold text-white">{s.value}</div>
-                      <div className="text-xs text-slate-400">{s.label}</div>
+                    <div key={s.label} className="p-3 rounded-lg bg-white/5 text-center min-w-0">
+                      <div className="text-xl font-bold text-white break-words">{s.value}</div>
+                      <div className="text-xs text-slate-400 break-words">{s.label}</div>
                     </div>
                   ))}
                 </div>
@@ -233,8 +307,8 @@ export default function Home() {
       </section>
 
       {/* Problème & Solution */}
-      <section className="mx-auto my-16 max-w-7xl px-4">
-        <div className="grid lg:grid-cols-2 gap-12 items-center">
+      <section className="mx-auto my-16 max-w-7xl px-4 overflow-hidden">
+        <div className="grid lg:grid-cols-2 gap-12 items-center min-w-0">
           <div className="space-y-6">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-600 text-xs font-medium">
               <AlertCircle className="h-4 w-4" /> Problème
@@ -305,18 +379,18 @@ export default function Home() {
       </section>
 
       {/* Comment ça marche */}
-      <section className="mx-auto my-16 max-w-7xl px-4">
+      <section className="mx-auto my-16 max-w-7xl px-4 overflow-hidden">
         <div className="text-center mb-12">
           <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-200 text-slate-700 text-xs font-medium">
             <LayoutDashboard className="h-4 w-4 mr-1.5" /> Comment ça marche
           </span>
-          <h2 className="text-3xl font-bold mt-4 mb-8">Trois étapes pour gagner vos marchés</h2>
-          <p className="text-slate-600 max-w-2xl mx-auto">
+          <h2 className="text-3xl font-bold mt-4 mb-8 break-words">Trois étapes pour gagner vos marchés</h2>
+          <p className="text-slate-600 max-w-2xl mx-auto break-words">
             De la qualification au dépôt, suivez un processus clair et
             reproductible pour chaque appel d'offres.
           </p>
         </div>
-        <div className="grid md:grid-cols-3 gap-8">
+        <div className="grid md:grid-cols-3 gap-8 min-w-0">
           {steps.map((s) => {
             const Comp = s.Icon;
             return (
@@ -338,15 +412,15 @@ export default function Home() {
       </section>
 
       {/* Fonctionnalités clés */}
-      <section className="mx-auto my-16 max-w-7xl px-4 bg-slate-50">
+      <section className="mx-auto my-16 max-w-7xl px-4 bg-slate-50 overflow-hidden">
         <div className="text-center mb-12">
-          <h2 className="text-3xl font-bold mb-6">Tout ce qu'il faut pour répondre aux appels d'offres</h2>
-          <p className="text-slate-600 max-w-2xl mx-auto">
+          <h2 className="text-3xl font-bold mb-6 break-words">Tout ce qu'il faut pour répondre aux appels d'offres</h2>
+          <p className="text-slate-600 max-w-2xl mx-auto break-words">
             Des outils pensés pour les PME africaines, de la qualification au
             suivi de l'activité.
           </p>
         </div>
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 min-w-0">
           {features.map((f) => {
             const Comp = f.Icon;
             return (
@@ -365,15 +439,15 @@ export default function Home() {
       </section>
 
       {/* Témoignages */}
-      <section className="mx-auto my-16 max-w-7xl px-4">
+      <section className="mx-auto my-16 max-w-7xl px-4 overflow-hidden">
         <div className="text-center mb-12">
-          <h2 className="text-3xl font-bold mb-4">Ce que disent les dirigeants de PME</h2>
-          <p className="text-slate-600 max-w-2xl mx-auto">
+          <h2 className="text-3xl font-bold mb-4 break-words">Ce que disent les dirigeants de PME</h2>
+          <p className="text-slate-600 max-w-2xl mx-auto break-words">
             Des retours d'expérience de DG et PDG qui utilisent AfriTender au
             quotidien pour répondre aux appels d'offres.
           </p>
         </div>
-        <div className="grid md:grid-cols-3 gap-6">
+        <div className="grid md:grid-cols-3 gap-6 min-w-0">
           {testimonials.map((t) => (
             <Card key={t.name} className="p-6 relative">
               <div className="absolute top-4 left-4 text-slate-200">
@@ -414,11 +488,11 @@ export default function Home() {
       </section>
 
       {/* FAQ */}
-      <section className="mx-auto my-16 max-w-3xl px-4">
+      <section className="mx-auto my-16 max-w-3xl px-4 overflow-hidden">
         <div className="text-center mb-12">
-          <h2 className="text-3xl font-bold mb-6">Questions fréquentes</h2>
+          <h2 className="text-3xl font-bold mb-6 break-words">Questions fréquentes</h2>
         </div>
-        <div className="space-y-3">
+        <div className="space-y-3 min-w-0">
           {faqs.map((faq) => (
             <Card key={faq.q} className="p-4 sm:p-6">
               <h4 className="font-bold text-slate-900 mb-2">{faq.q}</h4>
@@ -429,19 +503,19 @@ export default function Home() {
       </section>
 
       {/* Workspace / CTA */}
-      <section className="mx-auto my-16 max-w-7xl px-4 space-y-6 border-t border-slate-200 bg-white">
-        <div className="flex flex-col md:flex-row md:items-center gap-6 mb-8">
-          <div className="flex-1">
-            <h2 className="text-2xl md:text-3xl font-bold mb-3">
+      <section className="mx-auto my-16 max-w-7xl px-4 space-y-6 border-t border-slate-200 bg-white overflow-hidden">
+        <div className="flex flex-col md:flex-row md:items-center gap-6 mb-8 min-w-0">
+          <div className="flex-1 min-w-0">
+            <h2 className="text-2xl md:text-3xl font-bold mb-3 break-words">
               Passez à l'action
             </h2>
-            <p className="text-slate-600 mb-4">
+            <p className="text-slate-600 mb-4 break-words">
               Qualifiez vos appels d'offres, suivez vos check-lists et
               pilotez vos quotas mensuels dès maintenant.
             </p>
           </div>
-          <div className="flex items-center justify-end">
-            <Button size="lg" className="bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/25">
+          <div className="flex items-center justify-end shrink-0">
+            <Button size="lg" className="bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/25 whitespace-nowrap shrink-0">
               Commencer une analyse
               <ArrowUp className="ml-2 h-4 w-4" />
             </Button>
@@ -450,12 +524,12 @@ export default function Home() {
         <TenderWorkspace />
       </section>
 
-      <footer className="border-t border-slate-200 bg-white py-6 mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-4">
-          <p className="text-sm text-slate-500">
+      <footer className="border-t border-slate-200 bg-white py-6 mt-auto overflow-hidden">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-4 min-w-0">
+          <p className="text-sm text-slate-500 break-words">
             AfriTender • Plateforme d'analyse automatisée d'appels d'offres publics et bailleurs
           </p>
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-slate-400 break-words whitespace-nowrap shrink-0">
             Devise supportées : XOF (FCFA), MAD, EUR, USD
           </p>
         </div>

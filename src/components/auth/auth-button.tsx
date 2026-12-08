@@ -21,9 +21,10 @@ function readLocalSessionEmail(): string | null {
 
 interface AuthButtonProps {
   className?: string;
+  buttonClassName?: string;
 }
 
-export function AuthButton({ className }: AuthButtonProps) {
+export function AuthButton({ className, buttonClassName }: AuthButtonProps) {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<"login" | "signup">("login");
@@ -82,7 +83,7 @@ export function AuthButton({ className }: AuthButtonProps) {
           onClick={handleLogout}
           disabled={signingOut}
           title="Se déconnecter"
-          className="flex items-center gap-1 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
+          className={`flex items-center gap-1 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 ${buttonClassName ?? ""}`}
         >
           <LogOut className="h-3.5 w-3.5"/>
           <span>{signingOut ? "Déconnexion..." : "Déconnexion"}</span>
@@ -94,13 +95,13 @@ export function AuthButton({ className }: AuthButtonProps) {
   return (
     <>
       <div className={`flex items-center gap-2 ${className ?? ""}`}>
-        <button
+          <button
           type="button"
           onClick={() => {
             setModalMode("login");
             setModalOpen(true);
           }}
-          className="flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50"
+          className={`flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 ${buttonClassName ?? ""}`}
         >
           <UserCircle className="h-4 w-4 text-emerald-700"/>
           <span>Se connecter</span>
@@ -112,7 +113,7 @@ export function AuthButton({ className }: AuthButtonProps) {
             setModalMode("signup");
             setModalOpen(true);
           }}
-          className="rounded-full bg-amber-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-amber-600"
+          className={`rounded-full bg-amber-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-amber-600 ${buttonClassName ?? ""}`}
         >
           S'inscrire
         </button>
