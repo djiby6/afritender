@@ -1531,6 +1531,19 @@ export function TenderWorkspace() {
             serverUsage = typeof incData.usage === "number" ? incData.usage : null;
             serverLimit = typeof incData.limit === "number" ? incData.limit : null;
             serverPlan = validPlan;
+
+            // Notifie immédiatement WorkspaceHeader du nouveau compteur
+            // (évite d'attendre le rechargement complet via persistWorkspace).
+            window.dispatchEvent(
+              new CustomEvent("afritender-workspace-change", {
+                detail: {
+                  usage: serverUsage,
+                  limit: serverLimit,
+                  plan: serverPlan,
+                  email: targetEmail,
+                },
+              })
+            );
           }
         }
       } catch {
