@@ -1505,11 +1505,14 @@ export function TenderWorkspace() {
       };
 
       setActiveAnalysis(newRecord);
-      await persistWorkspace(updated);
-      // Mise à jour immédiate de l'interface avant la réponse serveur.
-      setSubscription((prev) => (prev ? { ...prev, usage: prev.usage + 1 } : prev));
-      // Source de vérité : incrémentation côté serveur, indépendante de
-      // l'état client (cloudUser / localStorage). Réconciliation de l'affichage.
+
+      // 1. Incrémentation côté serveur en PREMIER (source de vérité).
+      //    Ainsi, quand WorkspaceHeader rechargera via l'événement
+      //    afritender-workspace-change (déclenché par persistWorkspace ci-dessous),
+      //    il lira la valeur déjà mise à jour depuis Supabase.
+      let serverUsage: number | null = null;
+      let serverLimit: number | null = null;
+      let serverPlan: "free" | "pro" | "cabinet" | null = null;
       try {
         const targetEmail = cloudUser?.email ?? userEmail ?? getActiveSessionEmail();
         if (targetEmail) {
@@ -1525,25 +1528,34 @@ export function TenderWorkspace() {
               incData.plan === "cabinet"
                 ? incData.plan
                 : "free";
-            setSubscription((prev) => {
-              if (!prev) return prev;
-              return {
-                ...prev,
-                plan: validPlan,
-                usage: typeof incData.usage === "number" ? incData.usage : prev.usage,
-                limit:
-                  validPlan === "cabinet"
-                    ? Infinity
-                    : typeof incData.limit === "number"
-                    ? incData.limit
-                    : prev.limit,
-              };
-            });
+            serverUsage = typeof incData.usage === "number" ? incData.usage : null;
+            serverLimit = typeof incData.limit === "number" ? incData.limit : null;
+            serverPlan = validPlan;
           }
         }
       } catch {
-        // L'optimiste (+1) est conservé en cas d'échec serveur.
+        // L'optimiste (+1) sera conservé en cas d'échec serveur.
       }
+
+      // 2. Persistance locale (déclenche afritender-workspace-change ->
+      //    WorkspaceHeader.reloadData() lit la bonne valeur depuis l'API).
+      await persistWorkspace(updated);
+
+      // 3. Mise à jour de l'état local (valeur serveur si disponible, sinon optimiste).
+      setSubscription((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          plan: serverPlan ?? prev.plan,
+          usage: serverUsage !== null ? serverUsage : prev.usage + 1,
+          limit:
+            serverLimit !== null
+              ? serverLimit === Infinity
+                ? Infinity
+                : serverLimit
+              : prev.limit,
+        };
+      });
     } finally {
       setAnalyzing(false);
     }
