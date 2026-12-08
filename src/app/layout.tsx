@@ -65,22 +65,27 @@ export const metadata: Metadata = {
     creator: "@afritender",
   },
   icons: {
-    icon: "/favicon.svg",
-    shortcut: "/favicon.svg",
-    apple: "/images/afritender-logo.png.png",
+    icon: "/images/site-icon.png",
+    shortcut: "/images/site-icon.png",
+    apple: "/images/site-icon.png",
     other: [
       {
-        url: "/images/afritender-logo.png.png",
+        url: "/images/site-icon.png",
+        sizes: "32x32",
+        type: "image/png",
+      },
+      {
+        url: "/images/site-icon.png",
         sizes: "180x180",
         type: "image/png",
       },
       {
-        url: "/images/afritender-logo.png.png",
+        url: "/images/site-icon.png",
         sizes: "192x192",
         type: "image/png",
       },
       {
-        url: "/images/afritender-logo.png.png",
+        url: "/images/site-icon.png",
         sizes: "512x512",
         type: "image/png",
       },
