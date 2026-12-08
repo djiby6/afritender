@@ -38,11 +38,6 @@ export default function Home() {
     workspaceRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
-  const stats = [
-    { label: "Dossiers qualifiés", value: "+ 40 %" },
-    { label: "Temps de tri réduit", value: "- 60 %" },
-    { label: "Devises supportées", value: "XOF • MAD • EUR • USD" },
-  ];
   const steps = [
     {
       step: "1",
@@ -286,17 +281,16 @@ export default function Home() {
                 </Link>
               </div>
             </div>
-            <div className="hidden sm:block min-w-0">
-              <div className="relative">
-                <div className="absolute inset-0 bg-slate-800/40 rounded-2xl blur-[80px]"></div>
-                <div className="relative grid grid-cols-2 gap-4 p-1 bg-slate-700/30 rounded-xl border border-slate-600/50 min-w-0">
-                  {stats.map((s) => (
-                    <div key={s.label} className="p-3 rounded-lg bg-white/5 text-center min-w-0">
-                      <div className="text-xl font-bold text-white break-words">{s.value}</div>
-                      <div className="text-xs text-slate-400 break-words">{s.label}</div>
-                    </div>
-                  ))}
-                </div>
+            <div className="min-w-0">
+              <div className="relative rounded-2xl overflow-hidden border border-slate-800/80 shadow-2xl bg-gradient-to-br from-emerald-900/20 via-slate-900 to-amber-900/20">
+                <img
+                  src="/images/hero-tenders.png.png"
+                  alt="Appels d'offres publics et bailleurs en Afrique"
+                  className="w-full h-auto object-cover block max-h-[400px] sm:max-h-[500px] lg:max-h-[600px]"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <div className="absolute inset-0 bg-gradient-to-r from-emerald-900/10 via-transparent to-amber-900/10 pointer-events-none"></div>
               </div>
             </div>
           </div>
