@@ -242,15 +242,6 @@ export default function Home() {
                 className="w-full sm:w-auto flex-col sm:flex-row gap-2 sm:gap-3"
                 buttonClassName="w-full sm:w-auto px-2.5 py-1.5 text-xs sm:px-4 sm:py-2 sm:text-sm whitespace-nowrap shrink-0"
               />
-              {session?.user?.email === "marketingdj12@gmail.com" && (
-                <a
-                  href="/admin"
-                  className="mt-4 sm:mt-0 text-xs sm:text-sm whitespace-nowrap text-emerald-400 hover:text-emerald-300 underline underline-offset-2 font-medium shrink-0"
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  Admin
-                </a>
-              )}
             </div>
           </div>
         )}
