@@ -2,8 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/auth-context";
-import { getCloudConfig, getCurrentUser, fetchWorkspacePlanByEmail } from "@/lib/afritender-cloud";
-import { getAnalysesUsedThisMonth, loadUserWorkspace, getActiveSessionEmail } from "@/lib/afritender-storage";
+import { getCloudConfig, getCurrentUser } from "@/lib/afritender-cloud";
+import { loadUserWorkspace, getActiveSessionEmail } from "@/lib/afritender-storage";
 import { Gauge } from "lucide-react";
 import { Link } from "@/components/ui/link";
 
@@ -14,41 +14,126 @@ type PlanName = "free" | "pro" | "cabinet";
 
 interface WorkspaceHeaderProps {
   onAccountClick?: () => void;
+  onViewOffersClick?: () => void;
 }
 
-export function WorkspaceHeader({ onAccountClick }: WorkspaceHeaderProps) {
+export function WorkspaceHeader({ onAccountClick, onViewOffersClick }: WorkspaceHeaderProps) {
   const { user, session, isSupabaseConfigured } = useAuth();
   const [cloudUser, setCloudUser] = useState<any>(null);
-  const [subscription, setSubscription] = useState<{ plan: PlanName; usage: number; limit: number; loading: boolean } | null>(null);
+  const [cloudConfig, setCloudConfig] = useState<{ configured: boolean } | null>(null);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<string | null>(null);
   const [persistError, setPersistError] = useState<string | null>(null);
+  const [subscription, setSubscription] = useState<{ plan: PlanName; usage: number; limit: number; loading: boolean } | null>(null);
   const [completedCount, setCompletedCount] = useState(0);
   const [checklistLength, setChecklistLength] = useState(0);
-  const [activeAnalysisVerdict, setActiveAnalysisVerdict] = useState<string>("En attente d'analyse");
+  const [fitScore, setFitScore] = useState<number>(0);
+  const [verdict, setVerdict] = useState<string>("En attente d'analyse");
+
+  const loadSubscription = async (email: string) => {
+    setSubscription((prev) => ({ ...(prev ?? { plan: "free", usage: 0, limit: FREE_MONTHLY_LIMIT }), loading: true }));
+    try {
+      const [planRes, usageRes] = await Promise.all([
+        fetch(`/api/workspace/plan?email=${encodeURIComponent(email)}`),
+        fetch(`/api/workspace/usage?email=${encodeURIComponent(email)}`),
+      ]);
+      const planData = await planRes.json();
+      const usageData = await usageRes.json();
+      setSubscription({
+        plan:
+          usageData.plan === "free" ||
+          usageData.plan === "pro" ||
+          usageData.plan === "cabinet"
+            ? usageData.plan
+            : (planData.plan ?? "free"),
+        usage: typeof usageData.usage === "number" ? usageData.usage : 0,
+        limit: typeof usageData.limit === "number" ? usageData.limit : FREE_MONTHLY_LIMIT,
+        loading: false,
+      });
+    } catch {
+      setSubscription({ plan: "free", usage: 0, limit: FREE_MONTHLY_LIMIT, loading: false });
+    }
+  };
+
+  const setScoreFromWorkspace = (ws: any) => {
+    const active = ws.analyses?.[0];
+    setFitScore(active?.fitScore ?? 0);
+    setVerdict(active?.verdict ?? "En attente d'analyse");
+  };
 
   useEffect(() => {
     const init = async () => {
-      if (!isSupabaseConfigured) return;
-      try {
-        const cu = await getCurrentUser();
-        setCloudUser(cu || null);
-        const email = cu?.email || getActiveSessionEmail() || (session?.user?.email as string | undefined);
-        if (email) {
-          try {
-            const ws = loadUserWorkspace(email);
-            const planResult = await fetchWorkspacePlanByEmail(email);
-            const plan: PlanName = planResult.ok ? planResult.plan : "free";
-            const usage = getAnalysesUsedThisMonth(ws);
-            const limit = plan === "pro" ? PRO_MONTHLY_LIMIT : plan === "cabinet" ? 999999 : FREE_MONTHLY_LIMIT;
-            setSubscription({ plan, usage, limit, loading: false });
-            setCompletedCount(ws.checklist.filter((c: any) => c.done).length);
-            setChecklistLength(ws.checklist.length);
-          } catch {
-            setSubscription({ plan: "free", usage: 0, limit: FREE_MONTHLY_LIMIT, loading: false });
+      if (!isSupabaseConfigured) {
+        setCloudConfig({ configured: false });
+        setCloudSyncStatus("Mode local (sauvegarde navigateur)");
+        setSubscription({ plan: "free", usage: 0, limit: FREE_MONTHLY_LIMIT, loading: false });
+        const ws = loadUserWorkspace();
+        setCompletedCount(ws.checklist.filter((c: any) => c.done).length);
+        setChecklistLength(ws.checklist.length);
+        setScoreFromWorkspace(ws);
+        return;
+      }
+
+      const config = getCloudConfig();
+      setCloudConfig(config);
+
+      // Retry pour getCurrentUser() : la session Supabase peut mettre du
+      // temps à être restaurée (F5). On retente jusqu'à 15 fois.
+      let cu = await getCurrentUser();
+      let retries = 0;
+      while (!cu && config.configured && retries < 15) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        cu = await getCurrentUser();
+        retries++;
+      }
+      setCloudUser(cu || null);
+
+      const email = cu?.email || getActiveSessionEmail() || (session?.user?.email as string | undefined);
+
+      if (!email) {
+        setCloudSyncStatus(config.configured ? "Mode local (sauvegarde navigateur)" : null);
+        setSubscription({ plan: "free", usage: 0, limit: FREE_MONTHLY_LIMIT, loading: false });
+        const ws = loadUserWorkspace();
+        setCompletedCount(ws.checklist.filter((c: any) => c.done).length);
+        setChecklistLength(ws.checklist.length);
+        setScoreFromWorkspace(ws);
+        return;
+      }
+
+      if (config.configured && cu) {
+        setCloudSyncStatus("Connecté via Supabase");
+        await loadSubscription(cu.email);
+        const ws = loadUserWorkspace(cu.email);
+        setCompletedCount(ws.checklist.filter((c: any) => c.done).length);
+        setChecklistLength(ws.checklist.length);
+        setScoreFromWorkspace(ws);
+      } else if (!config.configured) {
+        setCloudSyncStatus("Mode local (sauvegarde navigateur)");
+        setSubscription({ plan: "free", usage: 0, limit: FREE_MONTHLY_LIMIT, loading: false });
+        const ws = loadUserWorkspace();
+        setCompletedCount(ws.checklist.filter((c: any) => c.done).length);
+        setChecklistLength(ws.checklist.length);
+        setScoreFromWorkspace(ws);
+      } else if (getActiveSessionEmail()) {
+        // Session localStorage présente mais pas de session Supabase Auth :
+        // récupérer le forfait depuis le serveur par e-mail.
+        try {
+          const planRes = await fetch(`/api/workspace/plan?email=${encodeURIComponent(getActiveSessionEmail()!)}`);
+          const planData = await planRes.json();
+          if (planData.ok && planData.plan !== "free") {
+            const ws = loadUserWorkspace(getActiveSessionEmail()!);
+            const updated = { ...ws, plan: planData.plan };
+            setCompletedCount(updated.checklist.filter((c: any) => c.done).length);
+            setChecklistLength(updated.checklist.length);
+            setScoreFromWorkspace(updated);
           }
+        } catch {
+          // Ignorer, on reste sur le forfait par défaut
         }
-      } catch {
-        setCloudUser(null);
+        await loadSubscription(getActiveSessionEmail()!);
+        const ws = loadUserWorkspace(getActiveSessionEmail()!);
+        setCompletedCount(ws.checklist.filter((c: any) => c.done).length);
+        setChecklistLength(ws.checklist.length);
+        setScoreFromWorkspace(ws);
       }
     };
     init();
@@ -67,7 +152,7 @@ export function WorkspaceHeader({ onAccountClick }: WorkspaceHeaderProps) {
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5">
                 <span className="text-[10px] font-semibold text-emerald-400 uppercase tracking-wider">
-                  {cloudUser ? (getCloudConfig().configured ? "Connecté via Supabase" : "Connecté") : "Mode local"}
+                  {cloudUser ? (cloudConfig?.configured ? "Connecté via Supabase" : "Connecté") : "Mode local"}
                 </span>
                 {cloudSyncStatus && (
                   <span
@@ -143,10 +228,25 @@ export function WorkspaceHeader({ onAccountClick }: WorkspaceHeaderProps) {
                   Score d&apos;adéquation
                 </p>
                 <p className="text-xs text-emerald-400 truncate min-w-0">
-                  {activeAnalysisVerdict}
+                  {verdict}
                 </p>
               </div>
             </div>
+            <div className="flex items-baseline gap-1 min-w-0">
+              <span className="text-2xl font-extrabold text-slate-100">
+                {fitScore}
+              </span>
+              <span className="text-sm font-semibold text-slate-500"> / 100</span>
+            </div>
+            {onViewOffersClick && (
+              <button
+                type="button"
+                onClick={onViewOffersClick}
+                className="ml-2 flex items-center gap-1.5 shrink-0 whitespace-nowrap rounded-lg border border-amber-600 bg-amber-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 shadow-sm transition hover:bg-amber-400 hover:shadow-md"
+              >
+                Voir les offres
+              </button>
+            )}
           </div>
         </div>
       </div>

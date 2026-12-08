@@ -198,6 +198,10 @@ export default function Home() {
               setAuthModalMode("login");
               setAuthModalOpen(true);
             }}
+            onViewOffersClick={() => {
+              setAuthModalMode("login");
+              setAuthModalOpen(true);
+            }}
           />
         )}
 
