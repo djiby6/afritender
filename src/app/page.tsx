@@ -6,8 +6,9 @@ import { Link } from "@/components/ui/link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { AuthButton } from "@/components/auth/auth-button";
+import { AuthModal } from "@/components/auth/auth-modal";
 import { TenderWorkspace } from "@/components/workspace/tender-workspace";
+import { WorkspaceHeader } from "@/components/workspace/workspace-header";
 import {
   ArrowUp,
   ChevronRight,
@@ -27,8 +28,10 @@ import {
 } from "lucide-react";
 
 export default function Home() {
-  const { session, isSupabaseConfigured } = useAuth();
+  const { isSupabaseConfigured } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const [authModalOpen, setAuthModalOpen] = React.useState(false);
+  const [authModalMode, setAuthModalMode] = React.useState<"login" | "signup">("login");
 
   const stats = [
     { label: "Dossiers qualifiés", value: "+ 40 %" },
@@ -164,7 +167,7 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Center/Right desktop: nav items (hidden on mobile) */}
+            {/* Center: nav items (desktop only) */}
             <div className="hidden md:flex items-center gap-4 shrink-0">
               <Badge variant="outline" className="text-xs text-white border-slate-600 whitespace-nowrap">
                 <Clock className="mr-1.5 h-3 w-3" /> V1 - Bêta
@@ -172,32 +175,10 @@ export default function Home() {
               <div className="text-sm text-slate-300 whitespace-nowrap">
                 PME Afrique • DAO / RFP
               </div>
-              {isSupabaseConfigured && (
-                <div className="flex items-center gap-2 shrink-0">
-                  <AuthButton
-                    className="hidden sm:flex"
-                    buttonClassName="px-2.5 py-1.5 text-xs sm:px-4 sm:py-2 sm:text-sm whitespace-nowrap shrink-0"
-                  />
-                  {session?.user?.email === "marketingdj12@gmail.com" && (
-                    <a
-                      href="/admin"
-                      className="text-xs sm:text-sm whitespace-nowrap text-emerald-400 hover:text-emerald-300 underline underline-offset-2 font-medium shrink-0"
-                    >
-                      Admin
-                    </a>
-                  )}
-                </div>
-              )}
             </div>
 
-            {/* Right mobile: compact auth + burger */}
+            {/* Right mobile: burger */}
             <div className="flex items-center gap-2 shrink-0">
-              {isSupabaseConfigured ? (
-                <AuthButton
-                  className="md:hidden flex"
-                  buttonClassName="px-2.5 py-1.5 text-xs whitespace-nowrap shrink-0"
-                />
-              ) : null}
               <button
                 type="button"
                 className="md:hidden p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg shrink-0"
@@ -210,8 +191,18 @@ export default function Home() {
           </div>
         </div>
 
+        {/* Workspace status band (dark theme, full width) */}
+        {isSupabaseConfigured && (
+          <WorkspaceHeader
+            onAccountClick={() => {
+              setAuthModalMode("login");
+              setAuthModalOpen(true);
+            }}
+          />
+        )}
+
         {/* Mobile drawer */}
-        {mobileMenuOpen && isSupabaseConfigured && (
+        {mobileMenuOpen && (
           <div
             className="fixed inset-0 z-50 bg-slate-900/95 backdrop-blur-sm flex flex-col"
             onClick={(e) => {
@@ -238,14 +229,20 @@ export default function Home() {
               <div className="text-sm text-slate-300 whitespace-nowrap mb-6 shrink-0">
                 PME Afrique • DAO / RFP
               </div>
-              <AuthButton
-                className="w-full sm:w-auto flex-col sm:flex-row gap-2 sm:gap-3"
-                buttonClassName="w-full sm:w-auto px-2.5 py-1.5 text-xs sm:px-4 sm:py-2 sm:text-sm whitespace-nowrap shrink-0"
-              />
             </div>
           </div>
         )}
       </header>
+
+      {/* Auth modal */}
+      <AuthModal
+        initialMode={authModalMode}
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={() => {
+          setAuthModalOpen(false);
+        }}
+      />
 
       {/* Hero */}
       <section className="mx-auto my-10 max-w-7xl px-4 py-12 overflow-hidden">
