@@ -65,27 +65,27 @@ export const metadata: Metadata = {
     creator: "@afritender",
   },
   icons: {
-    icon: "/images/site-icon.png",
-    shortcut: "/images/site-icon.png",
-    apple: "/images/site-icon.png",
+    icon: "/icon.png",
+    shortcut: "/icon.png",
+    apple: "/apple-icon.png",
     other: [
       {
-        url: "/images/site-icon.png",
+        url: "/icon.png",
         sizes: "32x32",
         type: "image/png",
       },
       {
-        url: "/images/site-icon.png",
+        url: "/icon.png",
         sizes: "180x180",
         type: "image/png",
       },
       {
-        url: "/images/site-icon.png",
+        url: "/icon.png",
         sizes: "192x192",
         type: "image/png",
       },
       {
-        url: "/images/site-icon.png",
+        url: "/icon.png",
         sizes: "512x512",
         type: "image/png",
       },
