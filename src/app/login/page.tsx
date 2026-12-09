@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/auth-context";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -18,8 +19,17 @@ const SOCIAL_PROVIDERS: { provider: OAuthProvider; label: string }[] = [
 ];
 
 export default function LoginPage() {
-  const { signIn, signUp, isLoading } = useAuth();
+  const { signIn, signUp, isLoading, user } = useAuth();
+  const router = useRouter();
   const supabase = React.useMemo(() => createClient(), []);
+
+  // Déjà connecté : rediriger vers l'espace connecté plutôt que de rester sur /login
+  React.useEffect(() => {
+    if (user) {
+      router.push("/admin");
+      router.refresh();
+    }
+  }, [user, router]);
   const [mode, setMode] = React.useState<"signin" | "signup">("signin");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -43,7 +53,6 @@ export default function LoginPage() {
         provider,
         options: {
           redirectTo: `${window.location.origin}/auth/callback`,
-          skipBrowserRedirect: true,
         },
       });
     } catch (err: any) {
@@ -62,6 +71,9 @@ export default function LoginPage() {
     try {
       if (mode === "signin") {
         await signIn(email, password);
+        // Connexion confirmée : rediriger vers l'espace connecté
+        router.push("/admin");
+        router.refresh();
       } else {
         await signUp(email, password, fullName);
         setSuccess("Compte créé avec succès. Vous pouvez vous connecter.");
