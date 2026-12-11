@@ -39,6 +39,7 @@ export function WorkspaceHeader({ onAccountClick, onViewOffersClick }: Workspace
     limit: number;
     loading: boolean;
   } | null>(null);
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [completedCount, setCompletedCount] = useState(0);
   const [checklistLength, setChecklistLength] = useState(0);
   const [fitScore, setFitScore] = useState<number>(0);
@@ -48,7 +49,7 @@ export function WorkspaceHeader({ onAccountClick, onViewOffersClick }: Workspace
     cloudUser?.email ||
     (session?.user?.email as string | undefined) ||
     (user?.email as string | undefined) ||
-    getActiveSessionEmail() ||
+    (!isSupabaseConfigured ? getActiveSessionEmail() : undefined) ||
     ""
   ).trim();
 
@@ -121,7 +122,7 @@ export function WorkspaceHeader({ onAccountClick, onViewOffersClick }: Workspace
         cloudUser?.email ||
         (session?.user?.email as string | undefined) ||
         (user?.email as string | undefined) ||
-        getActiveSessionEmail() ||
+        (!isSupabaseConfigured ? getActiveSessionEmail() : undefined) ||
         ""
       ).trim();
 
@@ -168,6 +169,27 @@ export function WorkspaceHeader({ onAccountClick, onViewOffersClick }: Workspace
   useEffect(() => {
     reloadData();
   }, [reloadData]);
+
+  useEffect(() => {
+    let mounted = true;
+    const fetchAdminStatus = async () => {
+      try {
+        const res = await fetch("/api/admin/me", { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          if (mounted) setIsAdmin(Boolean(data?.isAdmin));
+        } else {
+          if (mounted) setIsAdmin(false);
+        }
+      } catch {
+        if (mounted) setIsAdmin(false);
+      }
+    };
+    fetchAdminStatus();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     const handleWorkspaceChange = (event: Event) => {
@@ -222,7 +244,7 @@ export function WorkspaceHeader({ onAccountClick, onViewOffersClick }: Workspace
     };
   }, [reloadData, session, setScoreFromWorkspace, user]);
 
-  const isAdmin = resolvedEmail.toLowerCase() === "marketingdj12@gmail.com";
+  const isAdminResolved = isAdmin === true;
   const planLabel =
     subscription?.plan === "pro"
       ? "Plan Pro"
@@ -305,7 +327,7 @@ export function WorkspaceHeader({ onAccountClick, onViewOffersClick }: Workspace
                 >
                   {cloudUser || resolvedEmail ? "Compte" : "Se connecter"}
                 </button>
-                {isAdmin && (
+                {isAdminResolved && (
                   <Link
                     href="/admin"
                     className="rounded-md border border-emerald-800/60 bg-emerald-950/40 px-2 py-1 font-medium text-emerald-300 hover:bg-emerald-900/40 transition"

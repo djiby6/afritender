@@ -1,28 +1,56 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type Plan = "free" | "pro" | "cabinet";
 
+async function resolveAuthenticatedEmail(
+  req: NextRequest
+): Promise<{
+  email: string;
+  error?: { status: number; message: string };
+}> {
+  const supabase = await createServerClient();
+  const { data: { user }, error } = await supabase.auth.getUser();
+
+  if (error || !user || !user.email) {
+    return { email: "", error: { status: 401, message: "Non authentifié" } };
+  }
+
+  const sessionEmail = user.email.trim().toLowerCase();
+  const { searchParams } = new URL(req.url);
+  const provided = searchParams.get("email")?.trim();
+
+  if (provided && provided.toLowerCase() !== sessionEmail) {
+    return {
+      email: sessionEmail,
+      error: { status: 403, message: "Accès interdit à ce compte" },
+    };
+  }
+
+  return { email: provided || sessionEmail };
+}
+
 export async function GET(req: NextRequest): Promise<NextResponse> {
   try {
-    const { searchParams } = new URL(req.url);
-    const email = searchParams.get("email");
-
-    if (!email) {
+    const auth = await resolveAuthenticatedEmail(req);
+    if (auth.error) {
       return NextResponse.json(
-        { error: "Paramètre e-mail requis" },
-        { status: 400 }
+        { error: auth.error.message },
+        { status: auth.error.status }
       );
     }
 
+    const normalizedEmail = auth.email.trim().toLowerCase();
+
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      console.error("[workspace/plan] SUPABASE_SERVICE_ROLE_KEY manquant");
       return NextResponse.json(
         { error: "Configuration serveur manquante" },
         { status: 500 }
       );
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
     const supabaseAdmin = createAdminClient();
 
     const { data: usersData, error: listError } =
@@ -36,9 +64,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     );
 
     if (!found || !found.id) {
-      return NextResponse.json({
-        plan: "free",
-      });
+      return NextResponse.json({ plan: "free" });
     }
 
     const { data: workspace, error: wsError } = await supabaseAdmin
@@ -61,13 +87,10 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         ? (plan as Plan)
         : "free";
 
-    return NextResponse.json({
-      plan: validPlan,
-    });
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error?.message || "Erreur serveur" },
-      { status: 500 }
-    );
+    return NextResponse.json({ plan: validPlan });
+  } catch (error) {
+    console.error("[workspace/plan] Erreur interne:", error);
+    const message = error instanceof Error ? error.message : "Erreur serveur";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -1,14 +1,55 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createRateLimiter, extractIp } from "@/lib/rate-limit";
 
 type Plan = "free" | "pro" | "cabinet";
+
+async function resolveAuthenticatedEmail(
+  req: NextRequest
+): Promise<{
+  email: string;
+  error?: { status: number; message: string };
+}> {
+  const supabase = await createServerClient();
+  const { data: { user }, error } = await supabase.auth.getUser();
+
+  if (error || !user || !user.email) {
+    return { email: "", error: { status: 401, message: "Non authentifié" } };
+  }
+
+  const sessionEmail = user.email.trim().toLowerCase();
+  const { searchParams } = new URL(req.url);
+  const providedQuery = searchParams.get("email")?.trim();
+
+  let providedBody: string | null = null;
+  if (req.method === "POST") {
+    try {
+      const body = (await req.clone().json()) as { email?: string };
+      providedBody = body?.email?.trim() || null;
+    } catch {
+      // Corps non-JSON ou absent : ignoré
+    }
+  }
+
+  const provided = providedQuery || providedBody;
+
+  if (provided && provided.toLowerCase() !== sessionEmail) {
+    return {
+      email: sessionEmail,
+      error: { status: 403, message: "Accès interdit à ce compte" },
+    };
+  }
+
+  return { email: provided || sessionEmail };
+}
 
 function getCurrentMonthKey(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function readWorkspaceRaw(workspace: any[]): Record<string, unknown> {
+function readWorkspaceRaw(workspace: { workspace_data?: unknown }[]): Record<string, unknown> {
   return workspace?.[0]?.workspace_data &&
     typeof workspace[0].workspace_data === "object"
     ? (workspace[0].workspace_data as Record<string, unknown>)
@@ -57,28 +98,33 @@ function requireServiceRole(): NextResponse | null {
   return null;
 }
 
+const usageLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyPrefix: "api:workspace:usage",
+  message: "Trop de requêtes de quota, veuillez réessayer plus tard.",
+});
+
 export async function GET(req: NextRequest): Promise<NextResponse> {
   try {
-    const { searchParams } = new URL(req.url);
-    const email = searchParams.get("email");
-
-    if (!email) {
+    const auth = await resolveAuthenticatedEmail(req);
+    if (auth.error) {
       return NextResponse.json(
-        { error: "Paramètre e-mail requis" },
-        { status: 400 }
+        { error: auth.error.message },
+        { status: auth.error.status }
       );
     }
+
+    const normalizedEmail = auth.email.trim().toLowerCase();
 
     const configError = requireServiceRole();
     if (configError) return configError;
 
-    const normalizedEmail = email.trim().toLowerCase();
     const supabaseAdmin = createAdminClient();
 
     const found = await resolveUserByEmail(supabaseAdmin, normalizedEmail);
 
     if (!found || !found.id) {
-      // Aucun compte : usage nul, plan gratuit par défaut.
       return NextResponse.json({
         plan: "free",
         usage: 0,
@@ -102,36 +148,47 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       usage: monthlyCountFromRaw(raw),
       limit: limitForPlan(plan),
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error?.message || "Erreur serveur" },
-      { status: 500 }
-    );
+  } catch (error) {
+    console.error("[workspace/usage GET] Erreur interne:", error);
+    const message = error instanceof Error ? error.message : "Erreur serveur";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
 /**
  * Incrémentation côté serveur et source de vérité du compteur mensuel.
- * Indépendante de l'état client (cloudUser / localStorage) : seule l'adresse
- * e-mail et la clé de service sont requises. Résiste aux suppressions de
- * dossiers (le compteur ne décrémente jamais) et aux rechargements (F5).
+ * Réservée au propriétaire du compte authentifié.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
-    const { searchParams } = new URL(req.url);
-    const email = searchParams.get("email");
-
-    if (!email) {
+    const auth = await resolveAuthenticatedEmail(req);
+    if (auth.error) {
       return NextResponse.json(
-        { error: "Paramètre e-mail requis" },
-        { status: 400 }
+        { error: auth.error.message },
+        { status: auth.error.status }
+      );
+    }
+
+    const normalizedEmail = auth.email.trim().toLowerCase();
+
+    const ip = extractIp(req);
+    const usageLimitResult = await usageLimiter(req, `${ip}:${normalizedEmail}`);
+    if (!usageLimitResult.success) {
+      console.error(
+        "[workspace/usage POST] Rate limit dépassé pour",
+        normalizedEmail,
+        "IP:",
+        ip
+      );
+      return NextResponse.json(
+        { error: "Trop de requêtes de quota, veuillez réessayer plus tard." },
+        { status: 429 }
       );
     }
 
     const configError = requireServiceRole();
     if (configError) return configError;
 
-    const normalizedEmail = email.trim().toLowerCase();
     const supabaseAdmin = createAdminClient();
 
     const found = await resolveUserByEmail(supabaseAdmin, normalizedEmail);
@@ -191,10 +248,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       usage: nextUsage,
       limit: limitForPlan(plan),
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error?.message || "Erreur serveur" },
-      { status: 500 }
-    );
+  } catch (error) {
+    console.error("[workspace/usage POST] Erreur interne:", error);
+    const message = error instanceof Error ? error.message : "Erreur serveur";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

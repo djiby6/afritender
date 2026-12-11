@@ -280,6 +280,20 @@ function extractYearMonth(createdAt: string): string | null {
   return null;
 }
 
+/**
+ * Récupère l'email de la "fausse session" stockée dans localStorage
+ * (clé afritender_direct_session).
+ *
+ * ⚠️ Cette valeur est escrita en clair dans localStorage, non signée, non
+ * vérifiée par Supabase. Elle ne doit JAMAIS être utilisée comme privilège
+ * ou clé d'accès cloud quand une session Supabase authentifiée existe.
+ *
+ * À utiliser uniquement en mode local/démo (Supabase non configuré ou
+ * aucun utilisateur Supabase connecté). Dès qu'un utilisateur Supabase est
+ * authentifié, son email (session.server) doit faire primer.
+ *
+ * @returns l'email stocké en localStorage, ou null.
+ */
 export function getActiveSessionEmail(): string | null {
   if (typeof window === "undefined") return null;
   try {

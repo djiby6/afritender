@@ -1,10 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 
+type ServerClient = Awaited<ReturnType<typeof createServerClient>>;
+
+async function resolveOrganizationId(
+  supabase: ServerClient,
+  userId: string
+): Promise<string | null> {
+  const { data: profile, error } = await supabase
+    .from("profiles")
+    .select("organization_id")
+    .eq("id", userId)
+    .single();
+
+  if (error || !profile) return null;
+  return (profile.organization_id as string | null) ?? null;
+}
+
 export async function PATCH(
-  req: NextRequest,
+  _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ): Promise<NextResponse> {
+  void _req;
   try {
     const supabase = await createServerClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -13,28 +30,30 @@ export async function PATCH(
       return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
     }
 
-    const { id } = await params;
-    const body = await req.json();
-    const { checkedDocuments } = body;
-
-    const { data: tender, error } = await supabase
-      .from("tenders")
-      .select("organization_id")
-      .eq("id", id)
-      .single();
-
-    if (error || !tender) {
-      return NextResponse.json({ error: "Appel d'offre introuvable" }, { status: 404 });
+    const organizationId = await resolveOrganizationId(supabase, user.id);
+    if (!organizationId) {
+      return NextResponse.json(
+        { error: "Appel d'offre introuvable" },
+        { status: 404 }
+      );
     }
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("organization_id")
-      .eq("id", user.id)
+    const { id } = await params;
+    const body = await _req.json();
+    const { checkedDocuments } = body as { checkedDocuments?: unknown };
+
+    const { data: tender, error: tenderError } = await supabase
+      .from("tenders")
+      .select("id, organization_id")
+      .eq("id", id)
+      .eq("organization_id", organizationId)
       .single();
 
-    if (!profile || profile.organization_id !== tender.organization_id) {
-      return NextResponse.json({ error: "Non autorisé" }, { status: 403 });
+    if (tenderError || !tender) {
+      return NextResponse.json(
+        { error: "Appel d'offre introuvable" },
+        { status: 404 }
+      );
     }
 
     const { data: analysis, error: analysisError } = await supabase
@@ -44,7 +63,10 @@ export async function PATCH(
       .single();
 
     if (analysisError || !analysis) {
-      return NextResponse.json({ error: "Analyse introuvable" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Analyse introuvable" },
+        { status: 404 }
+      );
     }
 
     const { error: updateError } = await supabase
@@ -55,11 +77,22 @@ export async function PATCH(
       .eq("id", analysis.id);
 
     if (updateError) {
-      return NextResponse.json({ error: updateError.message }, { status: 500 });
+      console.error(
+        "[tenders/[id]/checklist PATCH] Erreur mise à jour:",
+        updateError
+      );
+      return NextResponse.json(
+        { error: "Erreur serveur" },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
-    return NextResponse.json({ error: error?.message || "Erreur serveur" }, { status: 500 });
+  } catch (error) {
+    console.error("[tenders/[id]/checklist PATCH] Erreur interne:", error);
+    return NextResponse.json(
+      { error: "Erreur serveur" },
+      { status: 500 }
+    );
   }
 }

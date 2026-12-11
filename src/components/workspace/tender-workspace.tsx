@@ -569,12 +569,14 @@ export function TenderWorkspace() {
   const supabase = React.useMemo(() => createClient(), []);
 
   const refreshWorkspace = (forcedEmail?: string | null) => {
-    // Pour les utilisateurs connectés via Supabase, getActiveSessionEmail()
-    // retourne null (la clé afritender_direct_session n'est renseignée qu'en
-    // mode hors cloud). On utilise donc cloudUser.email (ou l'email forcé
-    // passé en argument pour contourner l'état React pas encore flushé) comme
-    // source de vérité pour lire/ecrire sous la bonne clé localStorage.
-    const email = forcedEmail ?? cloudUser?.email ?? getActiveSessionEmail();
+    const config = getCloudConfig();
+    // En mode cloud avec utilisateur Supabase authentifié, l'email de la
+    // session Supabase fait toujours primer sur la valeur localStorage
+    // (fausse session afritender_direct_session, non signée).
+    const email =
+      forcedEmail ??
+      cloudUser?.email ??
+      (!config.configured ? getActiveSessionEmail() : null);
     setUserEmail(email);
     // Lire depuis la clé email (compte connecté) ET depuis la clé invité
     // (analyses faites avant connexion), puis fusionner sans doublons.
@@ -604,7 +606,12 @@ export function TenderWorkspace() {
   };
 
   const loadSubscription = async (email?: string | null) => {
-    const targetEmail = email ?? cloudUser?.email ?? userEmail ?? getActiveSessionEmail();
+    const config = getCloudConfig();
+    const targetEmail =
+      email ??
+      cloudUser?.email ??
+      userEmail ??
+      (!config.configured ? getActiveSessionEmail() : null);
     if (!targetEmail) {
       setSubscription({ plan: "free", usage: 0, limit: 5, loading: false });
       return;
@@ -674,8 +681,10 @@ export function TenderWorkspace() {
       if (user) {
         // Recharger le workspace avec la bonne clé email dès que cloudUser est connu.
         // On passe user.email directement (état React pas encore flushé après
-        // setCloudUser) pour éviter de lire la clé invité vide.
-        refreshWorkspace(user.email ?? getActiveSessionEmail() ?? undefined);
+        // setCloudUser) pour éviter de lire la clé invité vide. L'email
+        // localStorage (afritender_direct_session) n'est jamais utilisé quand
+        // un utilisateur Supabase est authentifié.
+        refreshWorkspace(user.email ?? undefined);
         if (config.configured) {
           setCloudSyncStatus("Connecté via Supabase");
           await loadWorkspaceFromCloudAuthoritative(user.email, user.id);
@@ -686,37 +695,24 @@ export function TenderWorkspace() {
         }
       } else if (!config.configured) {
         setCloudSyncStatus("Mode local (sauvegarde navigateur)");
-      } else if (getActiveSessionEmail()) {
-        // Session localStorage présente mais pas de session Supabase Auth :
-        // récupérer le forfait depuis le serveur par e-mail.
-        const planResult = await fetchWorkspacePlanByEmail(
-          getActiveSessionEmail()!
-        );
-        if (planResult.ok && planResult.plan !== "free") {
-          const updated = {
-            ...workspace,
-            plan: planResult.plan,
-          };
-          setWorkspace(updated);
-          if (getActiveSessionEmail()) {
-            saveUserWorkspace(updated, getActiveSessionEmail()!);
-          }
-          setCloudSyncStatus("Forfait récupéré depuis le cloud");
-        } else if (!planResult.ok) {
-          setCloudSyncStatus(
-            `Erreur récupération forfait : ${planResult.error || "inconnue"}`
-          );
-        }
+      } else if (!config.configured && getActiveSessionEmail()) {
+        // Cette branche est volontairement inatteignable en mode cloud : la
+        // fausse session localStorage ne doit jamais primer sur l'absence
+        // d'utilisateur Supabase authentifié.
       }
       // Dernière tentative d'hydratation : si l'espace est encore vide,
-      // tenter une fois de plus avec l'email disponible.
+      // tenter une fois de plus avec l'email disponible. En mode cloud, on
+      // n'utilise jamais l'email localStorage quand Supabase est configuré.
       if (workspace.analyses.length === 0) {
-        const retryEmail = user?.email ?? getActiveSessionEmail();
+        const retryEmail =
+          user?.email ?? (!config.configured ? getActiveSessionEmail() : null);
         if (retryEmail) {
           refreshWorkspace(retryEmail);
         }
       }
-      await loadSubscription(user?.email ?? getActiveSessionEmail());
+      await loadSubscription(
+        user?.email ?? (!config.configured ? getActiveSessionEmail() : null)
+      );
     };
     initCloud();
 
@@ -738,7 +734,9 @@ export function TenderWorkspace() {
           setCloudSyncStatus("Connecté");
           refreshWorkspace(user.email);
           await loadSubscription(user.email);
-        } else if (getActiveSessionEmail()) {
+        } else if (!config.configured && getActiveSessionEmail()) {
+          // Fausse session localStorage : uniquement en mode local/démo,
+          // jamais en mode cloud avec Supabase configuré.
           const planResult = await fetchWorkspacePlanByEmail(
             getActiveSessionEmail()!
           );

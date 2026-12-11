@@ -11,17 +11,17 @@ create table if not exists profiles (
 
 alter table profiles enable row level security;
 
-create policy "profiles_select_own"
+create policy if not exists "profiles_select_own"
   on profiles for select
   to authenticated
   using ( auth.uid() = id );
 
-create policy "profiles_insert_own"
+create policy if not exists "profiles_insert_own"
   on profiles for insert
   to authenticated
   with check ( auth.uid() = id );
 
-create policy "profiles_update_own"
+create policy if not exists "profiles_update_own"
   on profiles for update
   to authenticated
   using ( auth.uid() = id );
@@ -44,17 +44,23 @@ alter table profiles
 
 alter table organizations enable row level security;
 
-create policy "organizations_select_own"
+create policy if not exists "organizations_select_own"
   on organizations for select
   to authenticated
   using ( id in (select organization_id from profiles where id = auth.uid()) );
 
-create policy "organizations_insert_own"
+create policy if not exists "organizations_insert_own"
   on organizations for insert
   to authenticated
-  with check ( true );
+  with check (
+    not exists (
+      select 1 from profiles
+      where id = auth.uid()
+        and organization_id is not null
+    )
+  );
 
-create policy "organizations_update_own"
+create policy if not exists "organizations_update_own"
   on organizations for update
   to authenticated
   using ( id in (select organization_id from profiles where id = auth.uid()) );
@@ -80,17 +86,17 @@ create table if not exists tenders (
 
 alter table tenders enable row level security;
 
-create policy "tenders_select_org"
+create policy if not exists "tenders_select_org"
   on tenders for select
   to authenticated
   using ( organization_id in (select organization_id from profiles where id = auth.uid()) );
 
-create policy "tenders_insert_org"
+create policy if not exists "tenders_insert_org"
   on tenders for insert
   to authenticated
   with check ( organization_id in (select organization_id from profiles where id = auth.uid()) );
 
-create policy "tenders_update_org"
+create policy if not exists "tenders_update_org"
   on tenders for update
   to authenticated
   using ( organization_id in (select organization_id from profiles where id = auth.uid()) );
@@ -111,7 +117,7 @@ create table if not exists tender_analyses (
 
 alter table tender_analyses enable row level security;
 
-create policy "tender_analyses_select_org"
+create policy if not exists "tender_analyses_select_org"
   on tender_analyses for select
   to authenticated
   using (
@@ -121,7 +127,7 @@ create policy "tender_analyses_select_org"
     )
   );
 
-create policy "tender_analyses_insert_org"
+create policy if not exists "tender_analyses_insert_org"
   on tender_analyses for insert
   to authenticated
   with check (
@@ -131,14 +137,28 @@ create policy "tender_analyses_insert_org"
     )
   );
 
-create policy "tender_analyses_update_org"
+create policy if not exists "tender_analyses_update_org"
   on tender_analyses for update
   to authenticated
   using (
     tender_id in (
       select id from tenders
       where organization_id in (select organization_id from profiles where id = auth.uid())
-    );
-    
+    )
+  )
+  with check (
+    tender_id in (
+      select id from tenders
+      where organization_id in (select organization_id from profiles where id = auth.uid())
+    )
+  );
 
-    
+create policy if not exists "tender_analyses_delete_org"
+  on tender_analyses for delete
+  to authenticated
+  using (
+    tender_id in (
+      select id from tenders
+      where organization_id in (select organization_id from profiles where id = auth.uid())
+    )
+  );

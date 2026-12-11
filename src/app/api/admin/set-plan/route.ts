@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-
-const ADMIN_EMAIL = "marketingdj12@gmail.com";
+import { isAdminEmail } from "@/lib/admin";
+import { createRateLimiter, extractIp } from "@/lib/rate-limit";
 
 type Plan = "free" | "pro" | "cabinet";
+
+const setPlanLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 10,
+  keyPrefix: "api:admin:set-plan",
+  message: "Trop de requêtes d'administration, veuillez réessayer plus tard.",
+});
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
@@ -29,18 +36,37 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       );
     }
 
+    if (!process.env.ADMIN_EMAIL) {
+      return NextResponse.json(
+        { error: "Configuration serveur manquante : ADMIN_EMAIL est requise" },
+        { status: 500 }
+      );
+    }
+
     const supabaseAdmin = createAdminClient();
     const { data: { user }, error: getUserError } =
       await supabaseAdmin.auth.getUser(token);
 
-    if (
-      getUserError ||
-      !user ||
-      user.email?.trim().toLowerCase() !== ADMIN_EMAIL
-    ) {
+    if (getUserError || !user || !isAdminEmail(user.email)) {
       return NextResponse.json(
         { error: "Accès réservé à l'administrateur" },
         { status: 403 }
+      );
+    }
+
+    const ip = extractIp(req);
+    const adminEmail = user.email ?? "";
+    const setPlanLimitResult = await setPlanLimiter(req, `${ip}:${adminEmail}`);
+    if (!setPlanLimitResult.success) {
+      console.error(
+        "[api/admin/set-plan] Rate limit dépassé pour",
+        adminEmail,
+        "IP:",
+        ip
+      );
+      return NextResponse.json(
+        { error: "Trop de requêtes d'administration, veuillez réessayer plus tard." },
+        { status: 429 }
       );
     }
 
@@ -141,10 +167,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       email: normalizedEmail,
       userId: targetUser.id,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error?.message || "Erreur serveur" },
-      { status: 500 }
-    );
+  } catch (error) {
+    console.error("[api/admin/set-plan] Erreur interne:", error);
+    return NextResponse.json({ error: "Erreur serveur" }, { status: 500 });
   }
 }
